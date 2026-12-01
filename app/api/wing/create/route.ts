@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
-import { FIT_DAD_WING_MAX_MEMBERS } from "@/lib/subscription";
 import { getUidFromRequest } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +21,7 @@ export async function POST(req: NextRequest) {
   if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const { ownerName, name, isBookWing, isFitDadWing } = await req.json();
+    const { ownerName, name, isBookWing } = await req.json();
     const ownerId = uid;
     if (!ownerName || !name) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -44,10 +43,6 @@ export async function POST(req: NextRequest) {
       // Caps this wing at owner + 2 free-riding friends (see /api/wing/join) —
       // set once at creation, from book onboarding's silent wing creation.
       ...(isBookWing ? { isBookWing: true } : {}),
-      // A fitDad customer's own private group, opened from onboarding's
-      // public/private choice — capped at FIT_DAD_WING_MAX_MEMBERS (see
-      // /api/wing/join), same enforcement as the admin-provisioned kind.
-      ...(isFitDadWing ? { isFitDadWing: true, visibility: "private" as const, capacity: FIT_DAD_WING_MAX_MEMBERS } : {}),
     };
 
     await wingRef.set(wingData);

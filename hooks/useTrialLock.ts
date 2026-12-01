@@ -22,6 +22,5 @@ export function useTrialLock(): boolean {
     courseAccess: user?.courseAccess ?? null,
     coachAccess: user?.coachAccess ?? null,
     bookAccess: user?.bookAccess ?? null,
-    fitDadAccess: user?.fitDadAccess ?? null,
   });
 }

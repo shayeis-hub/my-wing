@@ -19,8 +19,7 @@ type SubDoc = { plan: Plan; cancelPending?: boolean; expiresAt?: { _seconds?: nu
 type CourseAccess = { expiresAt: string; wingId: string };
 type CoachAccess = { active?: boolean };
 type BookAccess = { active?: boolean; grantedBy?: string };
-type FitDadAccess = { active?: boolean; expiresAt?: string };
-type UserDoc = { habitProgress?: HabitProgressMap; email?: string; subscription?: SubDoc; courseAccess?: CourseAccess; coachAccess?: CoachAccess; bookAccess?: BookAccess; fitDadAccess?: FitDadAccess };
+type UserDoc = { habitProgress?: HabitProgressMap; email?: string; subscription?: SubDoc; courseAccess?: CourseAccess; coachAccess?: CoachAccess; bookAccess?: BookAccess };
 
 async function getUserPlanAdmin(
   uid: string
@@ -38,7 +37,6 @@ async function getUserPlanAdmin(
       courseAccess: data.courseAccess ?? null,
       coachAccess: data.coachAccess ?? null,
       bookAccess: data.bookAccess ?? null,
-      fitDadAccess: data.fitDadAccess ?? null,
     },
   };
 }

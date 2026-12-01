@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
-import { canAddWingMember, canCoachAddClient, isCoachActive, isPremium, FREE_LIMITS, BOOK_WING_MAX_MEMBERS, FIT_DAD_WING_MAX_MEMBERS } from "@/lib/subscription";
+import { canAddWingMember, canCoachAddClient, isCoachActive, isPremium, FREE_LIMITS, BOOK_WING_MAX_MEMBERS } from "@/lib/subscription";
 import type { CoachPlanId } from "@/lib/subscription";
 import { getUidFromRequest } from "@/lib/server/auth";
 import { knownGender } from "@/lib/utils/gender";
@@ -33,9 +33,9 @@ export async function POST(req: NextRequest) {
   if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const { token, wingId: directWingId, displayName, photoURL } = await req.json();
+    const { token, displayName, photoURL } = await req.json();
     const userId = uid;
-    if (!token && !directWingId) {
+    if (!token) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
@@ -43,20 +43,10 @@ export async function POST(req: NextRequest) {
     const db = admin.firestore();
     const member = { uid: userId, displayName, ...(photoURL ? { photoURL } : {}) };
 
-    // ── 1. Try a normal wing invite token, OR a direct wing id ──────────────────
-    // Public fitDad pool wings (app/api/admin/fitdad/wings) are joined by
-    // picking from a list, not a link, so they carry no usable inviteToken —
-    // hence the wingId alternative. It's restricted to visibility:"public"
-    // wings only: allowing it for any wing would let someone join a private
-    // wing just by guessing its id, bypassing the invite-token system.
+    // ── 1. Find the wing by its invite token ─────────────────────────────────────
     let wingDoc: FirebaseFirestore.DocumentSnapshot | null = null;
-    if (directWingId) {
-      const snap = await db.collection("wings").doc(directWingId).get();
-      if (snap.exists && snap.data()?.visibility === "public") wingDoc = snap;
-    } else {
-      const wingSnap = await db.collection("wings").where("inviteToken", "==", token).limit(1).get();
-      if (!wingSnap.empty) wingDoc = wingSnap.docs[0];
-    }
+    const wingSnap = await db.collection("wings").where("inviteToken", "==", token).limit(1).get();
+    if (!wingSnap.empty) wingDoc = wingSnap.docs[0];
 
     if (wingDoc) {
       const wingData = wingDoc.data()!;
@@ -67,23 +57,17 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Already a member" }, { status: 409 });
       }
 
-      // Public fitDad pool wings have no real owner (ownerId: "" — see
-      // app/api/admin/fitdad/wings) — Firestore throws on .doc("") rather
-      // than just not-finding it, so this has to be skipped entirely rather
-      // than relying on a not-found fallback.
+      // Skip the owner lookup when there is no owner id: Firestore throws on .doc("").
       const ownerDoc = ownerId ? await db.collection("users").doc(ownerId).get() : null;
       const ownerData = ownerDoc?.data() ?? {};
       const ownerEmail: string = ownerData.email ?? "";
       const ownerPlan = ownerData.subscription?.plan ?? "free";
       const isCoach = ownerData.accountType === "business" && isCoachActive(ownerData.coach);
       const isBookWing = wingData.isBookWing === true;
-      const isFitDadWing = wingData.isFitDadWing === true;
 
       // Limit check — book wings cap at owner + 2 free-riding friends (fixed,
-      // regardless of plan), fitDad wings (private or public pool) cap at
-      // FIT_DAD_WING_MAX_MEMBERS, coach wings use the coach plan's client
-      // limit, everyone else uses the free-plan member limit (premium =
-      // unlimited).
+      // regardless of plan), coach wings use the coach plan's client limit,
+      // everyone else uses the free-plan member limit (premium = unlimited).
       if (isBookWing) {
         if (memberIds.length >= BOOK_WING_MAX_MEMBERS) {
           return NextResponse.json(
@@ -91,18 +75,6 @@ export async function POST(req: NextRequest) {
               error: "BOOK_WING_LIMIT_REACHED",
               limit: BOOK_WING_MAX_MEMBERS,
               message: `This wing is limited to ${BOOK_WING_MAX_MEMBERS} members`,
-            },
-            { status: 403 }
-          );
-        }
-      } else if (isFitDadWing) {
-        const capacity: number = typeof wingData.capacity === "number" ? wingData.capacity : FIT_DAD_WING_MAX_MEMBERS;
-        if (memberIds.length >= capacity) {
-          return NextResponse.json(
-            {
-              error: "FIT_DAD_WING_LIMIT_REACHED",
-              limit: capacity,
-              message: `This wing is limited to ${capacity} members`,
             },
             { status: 403 }
           );
