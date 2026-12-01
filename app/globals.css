@@ -137,3 +137,18 @@ body[data-typing="true"] .chat-screen {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
   cursor: pointer;
 }
+
+/* Blog article body. The "prose" class needs @tailwindcss/typography, which is
+   not installed, so without these rules paragraphs, headings and lists render
+   flush with no spacing and no list markers. Scoped to .prose so nothing else
+   is affected (it is only used on the blog post page). */
+.prose { line-height: 1.8; font-size: 17px; }
+.prose > * + * { margin-top: 1.1em; }
+.prose h2 { font-size: 1.5rem; font-weight: 800; line-height: 1.3; margin-top: 2em; letter-spacing: -0.02em; }
+.prose h3 { font-size: 1.2rem; font-weight: 700; line-height: 1.35; margin-top: 1.6em; }
+.prose ul, .prose ol { padding-inline-start: 1.5em; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li + li { margin-top: 0.5em; }
+.prose a { color: #d4541a; text-decoration: underline; }
+.prose strong { font-weight: 700; }
