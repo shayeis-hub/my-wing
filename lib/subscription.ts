@@ -70,14 +70,8 @@ export function resolveTrialStartMs(
  * meal-photo limit, and saw the wrong subscription-page state).
  */
 export interface AccessGrants {
-  courseAccess?: { expiresAt: string } | null;
   coachAccess?: { active?: boolean } | null;
   bookAccess?: { active?: boolean; grantedBy?: string; sponsorPaying?: boolean } | null;
-}
-
-/** True if an ISO expiry timestamp is set and still in the future. courseAccess grants access until a fixed date rather than via a recurring subscription. */
-function isExpiryActive(expiresAt: string | null | undefined): boolean {
-  return !!expiresAt && new Date(expiresAt) > new Date();
 }
 
 export function isTrialExpired(
@@ -134,7 +128,6 @@ export function isPremium(
   grants?: AccessGrants | null
 ): boolean {
   if (isGrandfathered(email)) return true;
-  if (isExpiryActive(grants?.courseAccess?.expiresAt)) return true;
   // A coach's client has full access while the coach's plan is active.
   if (grants?.coachAccess?.active) return true;
   // A friend riding free on a book-mode subscriber's wing (grantedBy set —

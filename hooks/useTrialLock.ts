@@ -19,7 +19,6 @@ export function useTrialLock(): boolean {
   const createdAtMs = toMs(user?.createdAt ?? null);
   return isTrialExpired(email, user?.subscription?.plan, createdAtMs, {
     trialStartsAt: user?.trialStartsAt ?? null,
-    courseAccess: user?.courseAccess ?? null,
     coachAccess: user?.coachAccess ?? null,
     bookAccess: user?.bookAccess ?? null,
   });

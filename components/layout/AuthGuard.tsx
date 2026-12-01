@@ -109,7 +109,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       const createdAtMs = toMs(user.createdAt ?? null);
       if (isTrialExpired(email, user.subscription?.plan, createdAtMs, {
         trialStartsAt: user.trialStartsAt ?? null,
-        courseAccess: user.courseAccess ?? null,
         coachAccess: user.coachAccess ?? null,
         bookAccess: user.bookAccess ?? null,
         habit1InstalledAt: user.habitProgress?.[HABIT_1_ID]?.installedAt ?? null,

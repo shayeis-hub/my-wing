@@ -18,7 +18,6 @@ export interface User {
    */
   viewOnlyAck?: boolean;
   subscription?: Subscription;
-  courseAccess?: { expiresAt: string; wingId: string };
   /** "business" unlocks the coach management dashboard. Defaults to personal. */
   accountType?: "personal" | "business";
   /** Coach (business) subscription state — present on business accounts. */

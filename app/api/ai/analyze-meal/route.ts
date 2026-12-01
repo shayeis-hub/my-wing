@@ -16,10 +16,9 @@ import type { MealAnalysis } from "@/types";
 // ── Admin-SDK helpers (server-safe, no client SDK) ────────────────────────────
 
 type SubDoc = { plan: Plan; cancelPending?: boolean; expiresAt?: { _seconds?: number } | null };
-type CourseAccess = { expiresAt: string; wingId: string };
 type CoachAccess = { active?: boolean };
 type BookAccess = { active?: boolean; grantedBy?: string };
-type UserDoc = { habitProgress?: HabitProgressMap; email?: string; subscription?: SubDoc; courseAccess?: CourseAccess; coachAccess?: CoachAccess; bookAccess?: BookAccess };
+type UserDoc = { habitProgress?: HabitProgressMap; email?: string; subscription?: SubDoc; coachAccess?: CoachAccess; bookAccess?: BookAccess };
 
 async function getUserPlanAdmin(
   uid: string
@@ -34,7 +33,6 @@ async function getUserPlanAdmin(
     // Bundled so a future access type doesn't need a new destructured field
     // at every call site below — see lib/subscription.ts's AccessGrants doc.
     grants: {
-      courseAccess: data.courseAccess ?? null,
       coachAccess: data.coachAccess ?? null,
       bookAccess: data.bookAccess ?? null,
     },

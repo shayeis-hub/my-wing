@@ -8,75 +8,6 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
     }
 
-    // ── Course platform ────────────────────────────────────────────────────────
-
-    // Courses / cohorts / enrollments: read requires login (was `if true` —
-    // fully open, unauthenticated read AND write, on collections that
-    // include personal enrollment data keyed by email — found via QA,
-    // 2026-09). Nothing in this app's own client code writes to these
-    // directly (only app/api/course/enroll, via the Admin SDK, which
-    // bypasses these rules regardless) — write stays server-only. If a
-    // separate app (the "Wing Course" platform, sharing this Firebase
-    // project) writes to these client-side, it needs updating to go
-    // through its own server route instead.
-    match /courses/{courseId} {
-      allow read: if request.auth != null;
-      allow write: if false;
-    }
-
-    match /courseWeeks/{weekId} {
-      allow read: if request.auth != null;
-      allow write: if false;
-
-      match /days/{dayId} {
-        allow read: if request.auth != null;
-        allow write: if false;
-
-        match /items/{itemId} {
-          allow read: if request.auth != null;
-          allow write: if false;
-        }
-      }
-    }
-
-    match /cohorts/{cohortId} {
-      // Cohort metadata itself (name/dates etc.) — treated as non-sensitive
-      // course catalog info, any signed-in user may read it.
-      allow read: if request.auth != null;
-      allow write: if false;
-
-      // Member rosters ARE personal data — any authenticated user could
-      // previously read every cohort's full member list (found via QA,
-      // 2026-09, as a residual gap in the original fix, which only closed
-      // unauthenticated access). This app's own code never writes here at
-      // all (a separate "Wing Course" app, sharing this Firebase project,
-      // presumably owns this collection — its exact document shape wasn't
-      // available to verify), so this guesses the two most common shapes
-      // (doc id = uid, or a uid/email field on the document) — degrades
-      // safely if wrong: `.get(key, sentinel)` just won't match rather than
-      // erroring, so an incorrect guess only stays as restrictive as
-      // admin-only, never re-opens the leak.
-      match /members/{memberId} {
-        allow read: if request.auth != null &&
-          (isAdmin() ||
-           request.auth.uid == memberId ||
-           resource.data.get('uid', null) == request.auth.uid ||
-           resource.data.get('email', null) == request.auth.token.email);
-        allow write: if false;
-      }
-    }
-
-    // Enrollment lookup — the collection's own naming convention (and the
-    // path variable itself) confirms the document id IS the enrollee's
-    // email, so this scoping is exact, not a guess. Read used to be open to
-    // any signed-in user (found via QA, 2026-09, as a residual gap — the
-    // original fix only closed unauthenticated access).
-    match /enrollmentsByEmail/{email} {
-      allow read: if request.auth != null &&
-        (isAdmin() || request.auth.token.email == email);
-      allow write: if false;
-    }
-
     // Coach invite codes — coach reads own; all writes via Admin SDK (server)
     match /coachInvites/{code} {
       allow read: if request.auth != null && request.auth.uid == resource.data.coachId;
@@ -119,9 +50,9 @@ service cloud.firestore {
       // Updating your own doc is restricted to a whitelist of fields the
       // client legitimately writes directly (push token, avatar, profile
       // stats, timezone, notification prefs, switching to a wing you
-      // already belong to, clearing the forced-password-change flag).
-      // Privileged fields — role, subscription, courseAccess, coachAccess,
-      // bookAccess, fitDadAccess, coach, coachCheckout, trophies,
+      // already belong to).
+      // Privileged fields — role, subscription, coachAccess,
+      // bookAccess, coach, coachCheckout, trophies,
       // trialStartsAt, wingIds, habitProgress — are changed exclusively via
       // server API routes using the Admin SDK, which bypasses these rules.
       // Without this, any signed-in user could grant themselves
@@ -132,17 +63,13 @@ service cloud.firestore {
          (request.auth.uid == userId &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(
             ['fcmToken', 'photoURL', 'displayName', 'profile', 'timezone',
-             'notificationPrefs', 'wingId', 'mustChangePassword', 'viewOnlyAck']
+             'notificationPrefs', 'wingId', 'viewOnlyAck']
           ) &&
-          // .get(key, default) everywhere below — most accounts never have
-          // wingId changed here / mustChangePassword set at all, and a bare
-          // `.field` access on a key absent from the doc throws (denying
-          // the whole update) rather than returning null in rules.
+          // .get(key, default) — most accounts never have wingId changed
+          // here, and a bare `.field` access on a key absent from the doc
+          // throws (denying the whole update) rather than returning null.
           (request.resource.data.get('wingId', null) == resource.data.get('wingId', null) ||
-           request.resource.data.get('wingId', null) in resource.data.get('wingIds', [])) &&
-          // mustChangePassword may only ever be cleared to false by the
-          // client (never set to true) — see components/layout/AuthGuard.tsx.
-          request.resource.data.get('mustChangePassword', false) == false));
+           request.resource.data.get('wingId', null) in resource.data.get('wingIds', []))));
 
       allow delete: if isAdmin();
 
@@ -153,17 +80,6 @@ service cloud.firestore {
 
       // Per-conversation "last read" markers for the dietitian chat (unread counters).
       match /chatReads/{otherId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
-
-      // Course enrollments — owner or admin
-      match /enrollments/{enrollmentId} {
-        allow read, write: if request.auth != null &&
-          (request.auth.uid == userId || isAdmin());
-      }
-
-      // Lesson completion progress — owner only
-      match /progress/{itemId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
     }
