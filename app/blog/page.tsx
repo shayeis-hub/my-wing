@@ -3,6 +3,7 @@ import Link from "next/link";
 import { posts } from "@/lib/blog/posts";
 import { Clock, Tag } from "lucide-react";
 import { PublicAdBanner } from "@/components/ads/PublicAdBanner";
+import { PublicNav } from "@/components/layout/PublicNav";
 
 const CATEGORY_COLORS: Record<string, string> = {
   מוטיבציה: "#ff6b47",
@@ -82,58 +83,5 @@ export default function BlogPage() {
         </div>
       </section>
     </main>
-  );
-}
-
-function PublicNav() {
-  return (
-    <nav
-      className="sticky top-0 z-50 flex items-center justify-between px-6 py-3 border-b"
-      style={{ background: "#fbf4e6", borderColor: "#e8dcc8" }}
-    >
-      <Link href="/" className="flex items-center gap-2">
-        <WingLogoSmall />
-        <span className="font-bold text-lg" style={{ color: "#1a1814" }}>
-          Wingpact
-        </span>
-      </Link>
-      <div className="flex items-center gap-5 text-sm font-medium" style={{ color: "#6b5e4e" }}>
-        <Link href="/blog" className="hover:text-[#ff6b47] transition-colors">
-          בלוג
-        </Link>
-        <Link href="/calorie-calculator" className="hover:text-[#ff6b47] transition-colors">
-          מחשבון
-        </Link>
-        <Link href="/faq" className="hover:text-[#ff6b47] transition-colors">
-          שאלות נפוצות
-        </Link>
-        <Link
-          href="/dashboard"
-          className="px-4 py-1.5 rounded-full text-white text-sm font-semibold"
-          style={{ background: "linear-gradient(135deg, #f5dd4b, #ff6b47)" }}
-        >
-          התחל עכשיו
-        </Link>
-      </div>
-    </nav>
-  );
-}
-
-function WingLogoSmall() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 100 100" fill="none">
-      <defs>
-        <linearGradient id="wg-b" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#f5dd4b" />
-          <stop offset="1" stopColor="#ff6b47" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="50" cy="50" rx="48" ry="48" fill="url(#wg-b)" />
-      <path
-        d="M50 75 C30 60 15 45 20 30 C25 15 40 20 50 35 C60 20 75 15 80 30 C85 45 70 60 50 75Z"
-        fill="white"
-        opacity="0.95"
-      />
-    </svg>
   );
 }

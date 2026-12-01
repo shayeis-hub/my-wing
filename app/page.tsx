@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { PublicNav } from "@/components/layout/PublicNav";
 import { useState, useEffect } from "react";
 import {
   Camera, ClipboardCheck, MessageCircle, Footprints,
-  Trophy, Users, ArrowLeft, ArrowRight, Menu, X,
+  Trophy, Users, ArrowLeft, ArrowRight,
 } from "lucide-react";
 
 // Muted text color. The old #8a7e68 measured 3.99:1 on the cream background,
@@ -51,8 +52,6 @@ const COPY = {
     concept_member: "חבר",
     screens_h2: "ככה זה נראה באפליקציה",
     screens_note: "מסכים מהאפליקציה. הנתונים בהם להמחשה בלבד.",
-    menu_open: "פתיחת תפריט",
-    menu_close: "סגירת תפריט",
     features_h2: "כל מה שצריך במקום אחד",
     features: [
       { title: "AI ניתוח ארוחות", desc: "צלם את הצלחת — Claude AI מחשב קלוריות, חלבון, פחמימות ושומן תוך שניות." },
@@ -112,8 +111,6 @@ const COPY = {
     concept_member: "member",
     screens_h2: "What it looks like",
     screens_note: "Screens from the app. Data shown is illustrative.",
-    menu_open: "Open menu",
-    menu_close: "Close menu",
     features_h2: "Everything you need, in one place",
     features: [
       { title: "AI Meal Analysis", desc: "Photograph your plate — Claude AI calculates calories, protein, carbs and fat in seconds." },
@@ -159,7 +156,6 @@ type Lang = "he" | "en";
 
 export default function LandingPage() {
   const [lang, setLang] = useState<Lang>("he");
-  const [menuOpen, setMenuOpen] = useState(false);
 
   // Detect browser language on mount
   useEffect(() => {
@@ -184,151 +180,8 @@ export default function LandingPage() {
       {/* Google Fonts — Heebo */}
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&display=swap');`}</style>
 
-      {/* ── Navbar ── */}
-      <nav
-        style={{
-          borderBottom: "1px solid #ede5d0",
-          padding: "0 24px",
-          height: 56,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          position: "sticky",
-          top: 0,
-          background: "#fbf4e6",
-          zIndex: 50,
-        }}
-      >
-        {/* Logo */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <svg width="28" height="18" viewBox="0 0 72 44" fill="none">
-            <defs>
-              <linearGradient id="ng" x1="72" y1="0" x2="0" y2="44">
-                <stop offset="0" stopColor="#f5dd4b" />
-                <stop offset="1" stopColor="#ff6b47" />
-              </linearGradient>
-            </defs>
-            <path d="M4 38 L36 8 L68 38" stroke="url(#ng)" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx="36" cy="8" r="5" fill="#d4541a" />
-            <circle cx="20" cy="23" r="3.5" fill="#1a1814" />
-            <circle cx="52" cy="23" r="3.5" fill="#1a1814" />
-          </svg>
-          <span style={{ fontWeight: 900, fontSize: 18, letterSpacing: "-0.03em" }}>Wingpact</span>
-        </div>
-
-        {/* Nav actions */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {/* Language toggle */}
-          <button
-            onClick={() => setLang(lang === "he" ? "en" : "he")}
-            style={{
-              background: "white",
-              border: "1px solid #ede5d0",
-              borderRadius: 999,
-              padding: "5px 12px",
-              fontSize: 12,
-              fontWeight: 700,
-              color: MUTED,
-              cursor: "pointer",
-              fontFamily: "inherit",
-              letterSpacing: "0.04em",
-            }}
-          >
-            {lang === "he" ? "EN" : "עב"}
-          </button>
-          {/* Secondary nav links — hidden on narrow screens so the row never
-              overflows the viewport (was causing horizontal scroll on mobile). */}
-          <Link href="/blog" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
-            {t.nav_blog}
-          </Link>
-          <Link href="/calorie-calculator" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
-            {t.nav_calculator}
-          </Link>
-          <Link href="/faq" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
-            {t.nav_faq}
-          </Link>
-          <Link
-            href={lang === "he" ? "/pricing" : "/en/pricing"}
-            className="hidden sm:inline"
-            style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}
-          >
-            {t.nav_pricing}
-          </Link>
-          <Link
-            href="/login"
-            style={{
-              fontSize: 14,
-              fontWeight: 700,
-              color: "#1a1814",
-              background: "linear-gradient(135deg, #f5dd4b, #ff6b47)",
-              padding: "8px 18px",
-              borderRadius: 999,
-              textDecoration: "none",
-            }}
-          >
-            {t.nav_login}
-          </Link>
-          {/* Menu button: phones only, where the four links above are hidden */}
-          <button
-            className="flex sm:hidden items-center justify-center"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-label={menuOpen ? t.menu_close : t.menu_open}
-            aria-expanded={menuOpen}
-            style={{
-              background: "white",
-              border: "1px solid #ede5d0",
-              borderRadius: 999,
-              width: 38,
-              height: 38,
-              cursor: "pointer",
-              color: "#1a1814",
-              padding: 0,
-            }}
-          >
-            {menuOpen ? <X size={18} strokeWidth={2.2} /> : <Menu size={18} strokeWidth={2.2} />}
-          </button>
-        </div>
-
-        {/* Mobile dropdown */}
-        {menuOpen && (
-          <div
-            className="flex flex-col sm:hidden"
-            style={{
-              position: "absolute",
-              top: 56,
-              left: 0,
-              right: 0,
-              background: "#fbf4e6",
-              borderBottom: "1px solid #ede5d0",
-              boxShadow: "0 12px 24px rgba(26,24,20,0.08)",
-              padding: "8px 24px 16px",
-            }}
-          >
-            {[
-              { href: "/blog", label: t.nav_blog },
-              { href: "/calorie-calculator", label: t.nav_calculator },
-              { href: "/faq", label: t.nav_faq },
-              { href: lang === "he" ? "/pricing" : "/en/pricing", label: t.nav_pricing },
-            ].map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setMenuOpen(false)}
-                style={{
-                  fontSize: 17,
-                  fontWeight: 600,
-                  color: "#1a1814",
-                  textDecoration: "none",
-                  padding: "12px 0",
-                  borderBottom: "1px solid #ede5d0",
-                }}
-              >
-                {l.label}
-              </Link>
-            ))}
-          </div>
-        )}
-      </nav>
+      {/* ── Navbar (shared with blog, calculator and FAQ) ── */}
+      <PublicNav lang={lang} onToggleLang={() => setLang(lang === "he" ? "en" : "he")} />
 
       {/* ── Hero ── */}
       <section style={{ maxWidth: 720, margin: "0 auto", padding: "72px 24px 56px", textAlign: "center" }}>
