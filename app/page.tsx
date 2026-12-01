@@ -1,11 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useState, useEffect } from "react";
 import {
   Camera, ClipboardCheck, MessageCircle, Footprints,
-  Trophy, Users, ArrowLeft, ArrowRight,
+  Trophy, Users, ArrowLeft, ArrowRight, Menu, X,
 } from "lucide-react";
+
+// Muted text color. The old #8a7e68 measured 3.99:1 on the cream background,
+// under the 4.5:1 minimum for body text.
+const MUTED = "#6e634f";
+
+// Store screenshots (Hebrew artwork, so only shown on the Hebrew page).
+// They are recreations with illustrative data, not live captures; the
+// caption under the strip says so. The feed screen is left out on purpose:
+// its headline promises "real people" over invented members.
+const SCREENS = [
+  { src: "/screenshots/landing/01-wing.png", alt: "מסך הכנף: התקדמות חברי הקבוצה" },
+  { src: "/screenshots/landing/02-meals.png", alt: "ניתוח ארוחה מצילום" },
+  { src: "/screenshots/landing/03-checkin.png", alt: "צ׳ק-אין יומי" },
+  { src: "/screenshots/landing/04-dashboard.png", alt: "מסך הבית: היום שלך" },
+  { src: "/screenshots/landing/06-challenges.png", alt: "אתגרים ולוח צעדים" },
+];
 
 /* ─────────────────────────────────────────────
    All copy in both languages
@@ -32,6 +49,10 @@ const COPY = {
     concept_bold: "לטוס ביחד, להגיע רחוק יותר.",
     concept_leader: "מנהל",
     concept_member: "חבר",
+    screens_h2: "ככה זה נראה באפליקציה",
+    screens_note: "מסכים מהאפליקציה. הנתונים בהם להמחשה בלבד.",
+    menu_open: "פתיחת תפריט",
+    menu_close: "סגירת תפריט",
     features_h2: "כל מה שצריך במקום אחד",
     features: [
       { title: "AI ניתוח ארוחות", desc: "צלם את הצלחת — Claude AI מחשב קלוריות, חלבון, פחמימות ושומן תוך שניות." },
@@ -89,6 +110,10 @@ const COPY = {
     concept_bold: "fly together, go further.",
     concept_leader: "leader",
     concept_member: "member",
+    screens_h2: "What it looks like",
+    screens_note: "Screens from the app. Data shown is illustrative.",
+    menu_open: "Open menu",
+    menu_close: "Close menu",
     features_h2: "Everything you need, in one place",
     features: [
       { title: "AI Meal Analysis", desc: "Photograph your plate — Claude AI calculates calories, protein, carbs and fat in seconds." },
@@ -134,6 +159,7 @@ type Lang = "he" | "en";
 
 export default function LandingPage() {
   const [lang, setLang] = useState<Lang>("he");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // Detect browser language on mount
   useEffect(() => {
@@ -202,7 +228,7 @@ export default function LandingPage() {
               padding: "5px 12px",
               fontSize: 12,
               fontWeight: 700,
-              color: "#8a7e68",
+              color: MUTED,
               cursor: "pointer",
               fontFamily: "inherit",
               letterSpacing: "0.04em",
@@ -212,19 +238,19 @@ export default function LandingPage() {
           </button>
           {/* Secondary nav links — hidden on narrow screens so the row never
               overflows the viewport (was causing horizontal scroll on mobile). */}
-          <Link href="/blog" className="hidden sm:inline" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none", padding: "0 4px" }}>
+          <Link href="/blog" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
             {t.nav_blog}
           </Link>
-          <Link href="/calorie-calculator" className="hidden sm:inline" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none", padding: "0 4px" }}>
+          <Link href="/calorie-calculator" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
             {t.nav_calculator}
           </Link>
-          <Link href="/faq" className="hidden sm:inline" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none", padding: "0 4px" }}>
+          <Link href="/faq" className="hidden sm:inline" style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}>
             {t.nav_faq}
           </Link>
           <Link
             href={lang === "he" ? "/pricing" : "/en/pricing"}
             className="hidden sm:inline"
-            style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none", padding: "0 4px" }}
+            style={{ fontSize: 13, color: MUTED, textDecoration: "none", padding: "0 4px" }}
           >
             {t.nav_pricing}
           </Link>
@@ -242,7 +268,66 @@ export default function LandingPage() {
           >
             {t.nav_login}
           </Link>
+          {/* Menu button: phones only, where the four links above are hidden */}
+          <button
+            className="flex sm:hidden items-center justify-center"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label={menuOpen ? t.menu_close : t.menu_open}
+            aria-expanded={menuOpen}
+            style={{
+              background: "white",
+              border: "1px solid #ede5d0",
+              borderRadius: 999,
+              width: 38,
+              height: 38,
+              cursor: "pointer",
+              color: "#1a1814",
+              padding: 0,
+            }}
+          >
+            {menuOpen ? <X size={18} strokeWidth={2.2} /> : <Menu size={18} strokeWidth={2.2} />}
+          </button>
         </div>
+
+        {/* Mobile dropdown */}
+        {menuOpen && (
+          <div
+            className="flex flex-col sm:hidden"
+            style={{
+              position: "absolute",
+              top: 56,
+              left: 0,
+              right: 0,
+              background: "#fbf4e6",
+              borderBottom: "1px solid #ede5d0",
+              boxShadow: "0 12px 24px rgba(26,24,20,0.08)",
+              padding: "8px 24px 16px",
+            }}
+          >
+            {[
+              { href: "/blog", label: t.nav_blog },
+              { href: "/calorie-calculator", label: t.nav_calculator },
+              { href: "/faq", label: t.nav_faq },
+              { href: lang === "he" ? "/pricing" : "/en/pricing", label: t.nav_pricing },
+            ].map((l) => (
+              <Link
+                key={l.href}
+                href={l.href}
+                onClick={() => setMenuOpen(false)}
+                style={{
+                  fontSize: 17,
+                  fontWeight: 600,
+                  color: "#1a1814",
+                  textDecoration: "none",
+                  padding: "12px 0",
+                  borderBottom: "1px solid #ede5d0",
+                }}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </div>
+        )}
       </nav>
 
       {/* ── Hero ── */}
@@ -257,7 +342,7 @@ export default function LandingPage() {
             borderRadius: 999,
             padding: "5px 18px",
             fontSize: 13,
-            color: "#8a7e68",
+            color: MUTED,
             marginBottom: 24,
           }}
         >
@@ -336,7 +421,7 @@ export default function LandingPage() {
             {t.cta_pricing}
           </Link>
         </div>
-        <p style={{ fontSize: 13, color: "#8a7e68", marginTop: 16 }}>{t.cta_trial}</p>
+        <p style={{ fontSize: 13, color: MUTED, marginTop: 16 }}>{t.cta_trial}</p>
       </section>
 
       {/* ── V-formation concept ── */}
@@ -403,6 +488,44 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ── App screens (Hebrew artwork only) ── */}
+      {lang === "he" && (
+        <section style={{ padding: "0 0 80px" }}>
+          <h2 style={{ textAlign: "center", fontSize: 32, fontWeight: 900, letterSpacing: "-0.035em", margin: "0 24px 32px" }}>
+            {t.screens_h2}
+          </h2>
+          <div
+            style={{
+              display: "flex",
+              gap: 16,
+              overflowX: "auto",
+              scrollSnapType: "x mandatory",
+              padding: "4px 24px 16px",
+              maxWidth: 1240,
+              margin: "0 auto",
+              WebkitOverflowScrolling: "touch",
+            }}
+          >
+            {SCREENS.map((s, i) => (
+              <div
+                key={s.src}
+                style={{
+                  flex: "0 0 220px",
+                  scrollSnapAlign: "center",
+                  borderRadius: 20,
+                  overflow: "hidden",
+                  boxShadow: "0 10px 30px rgba(26,24,20,0.15)",
+                  marginInline: i === 0 ? "auto 0" : i === SCREENS.length - 1 ? "0 auto" : 0,
+                }}
+              >
+                <Image src={s.src} alt={s.alt} width={1080} height={1920} sizes="220px" style={{ width: "100%", height: "auto", display: "block" }} />
+              </div>
+            ))}
+          </div>
+          <p style={{ textAlign: "center", fontSize: 13, color: MUTED, margin: "8px 24px 0" }}>{t.screens_note}</p>
+        </section>
+      )}
+
       {/* ── How it works ── */}
       <section style={{ background: "#1a1814", color: "#fbf4e6", padding: "64px 24px" }}>
         <div style={{ maxWidth: 600, margin: "0 auto", textAlign: "center" }}>
@@ -434,27 +557,27 @@ export default function LandingPage() {
       {/* ── Pricing teaser ── */}
       <section id="pricing" style={{ maxWidth: 600, margin: "0 auto", padding: "72px 24px", textAlign: "center" }}>
         <h2 style={{ fontSize: 32, fontWeight: 900, letterSpacing: "-0.035em", marginBottom: 8 }}>{t.pricing_h2}</h2>
-        <p style={{ color: "#8a7e68", marginBottom: 40 }}>{t.pricing_sub}</p>
+        <p style={{ color: MUTED, marginBottom: 40 }}>{t.pricing_sub}</p>
         <div style={{ display: "grid", gap: 16, gridTemplateColumns: "1fr 1fr" }}>
           {/* Free */}
           <div style={{ background: "white", border: "1.5px solid #ede5d0", borderRadius: 20, padding: "28px 24px" }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: "#8a7e68", textTransform: "uppercase", letterSpacing: "0.15em", marginBottom: 8 }}>
+            <p style={{ fontSize: 13, fontWeight: 700, color: MUTED, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: 8 }}>
               {t.free_label}
             </p>
             <p style={{ fontSize: 36, fontWeight: 900, margin: "0 0 4px" }}>{t.free_price}</p>
-            <p style={{ fontSize: 13, color: "#8a7e68", marginBottom: 20 }}>{t.free_period}</p>
+            <p style={{ fontSize: 13, color: MUTED, marginBottom: 20 }}>{t.free_period}</p>
             <p style={{ fontSize: 13, color: "#5a4f3f", lineHeight: 1.55, margin: 0 }}>{t.free_desc}</p>
           </div>
           {/* Premium */}
           <div style={{ background: "linear-gradient(135deg, #e8773a, #c25a22)", borderRadius: 20, padding: "28px 24px", color: "white" }}>
-            <p style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.7)", textTransform: "uppercase", letterSpacing: "0.15em", marginBottom: 8 }}>
+            <p style={{ fontSize: 13, fontWeight: 700, color: "rgba(255,255,255,0.85)", textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: 8 }}>
               {t.premium_label}
             </p>
             <p style={{ fontSize: 36, fontWeight: 900, margin: "0 0 2px" }}>{t.premium_price}</p>
             <p style={{ fontSize: 13, color: "rgba(255,255,255,0.7)", marginBottom: 4 }}>
               {t.premium_period}
             </p>
-            <p style={{ fontSize: 12, color: "#fde68a", marginBottom: 16 }}>
+            <p style={{ fontSize: 15, fontWeight: 700, color: "#fde68a", marginBottom: 16 }}>
               {t.premium_annual} {t.premium_save}
             </p>
             <p style={{ fontSize: 13, color: "rgba(255,255,255,0.85)", lineHeight: 1.55, margin: 0 }}>{t.premium_desc}</p>
@@ -491,16 +614,16 @@ export default function LandingPage() {
       {/* ── Footer ── */}
       <footer style={{ borderTop: "1px solid #ede5d0", padding: "24px", textAlign: "center" }}>
         <div style={{ display: "flex", justifyContent: "center", gap: 24, flexWrap: "wrap", marginBottom: 16 }}>
-          <Link href="/blog" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.nav_blog}</Link>
-          <Link href="/calorie-calculator" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.nav_calculator}</Link>
-          <Link href="/faq" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.nav_faq}</Link>
-          <Link href={lang === "he" ? "/pricing" : "/en/pricing"} style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.nav_pricing}</Link>
-          <Link href="/terms" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.footer_terms}</Link>
-          <Link href="/privacy" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.footer_privacy}</Link>
-          <Link href="/contact" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.footer_contact}</Link>
-          <Link href="/login" style={{ fontSize: 13, color: "#8a7e68", textDecoration: "none" }}>{t.footer_login}</Link>
+          <Link href="/blog" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.nav_blog}</Link>
+          <Link href="/calorie-calculator" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.nav_calculator}</Link>
+          <Link href="/faq" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.nav_faq}</Link>
+          <Link href={lang === "he" ? "/pricing" : "/en/pricing"} style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.nav_pricing}</Link>
+          <Link href="/terms" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_terms}</Link>
+          <Link href="/privacy" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_privacy}</Link>
+          <Link href="/contact" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_contact}</Link>
+          <Link href="/login" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_login}</Link>
         </div>
-        <p style={{ fontSize: 12, color: "#c9bc9c", margin: 0 }}>© 2026 Wingpact · wingpact.app</p>
+        <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>© 2026 Wingpact · wingpact.app</p>
       </footer>
     </div>
   );
