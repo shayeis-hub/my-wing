@@ -48,7 +48,7 @@ const COPY = {
     cta_trial: "ניסיון חינם 21 יום · לא צריך כרטיס אשראי",
     stores_label: "האפליקציה זמינה להורדה בחנויות",
     concept_text:
-      "כשהעוף המוביל שובר את הרוח, כל שאר חברי הלהקה צורכים פחות אנרגיה. זה הרעיון מאחורי Wingpact — ",
+      "כשהעוף המוביל שובר את הרוח, כל שאר חברי הלהקה צורכים פחות אנרגיה. זה הרעיון מאחורי מבנה כנף — ",
     concept_bold: "לטוס ביחד, להגיע רחוק יותר.",
     concept_leader: "מנהל",
     concept_member: "חבר",
@@ -84,7 +84,7 @@ const COPY = {
     premium_desc: "ניתוח ללא הגבלה, כנף 20 חברים, AI יומי, ללא פרסומות",
     pricing_link: "כל הפרטים על המחירים ←",
     final_h2: "מוכן לטוס ביחד?",
-    final_sub: "הצטרף ל-Wingpact היום — 21 יום חינם, ללא צורך בכרטיס אשראי.",
+    final_sub: "הצטרף למבנה כנף היום — 21 יום חינם, ללא צורך בכרטיס אשראי.",
     footer_terms: "תנאי שימוש",
     footer_privacy: "פרטיות",
     footer_contact: "צור קשר",
@@ -484,7 +484,7 @@ export default function LandingPage() {
           <Link href="/contact" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_contact}</Link>
           <Link href="/login" style={{ fontSize: 13, color: MUTED, textDecoration: "none" }}>{t.footer_login}</Link>
         </div>
-        <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>© 2026 Wingpact · wingpact.app</p>
+        <p style={{ fontSize: 13, color: MUTED, margin: 0 }}>© 2026 {lang === "he" ? "מבנה כנף" : "Wingpact"} · wingpact.app</p>
       </footer>
     </div>
   );

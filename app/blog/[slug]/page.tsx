@@ -19,7 +19,7 @@ export async function generateMetadata({
   const post = getPost(slug);
   if (!post) return {};
   return {
-    title: `${post.title} | Wingpact`,
+    title: `${post.title} | מבנה כנף`,
     description: post.description,
     openGraph: {
       title: post.title,
@@ -122,7 +122,7 @@ export default async function BlogPostPage({
             מוכן להתחיל את המסע?
           </p>
           <p className="text-sm mb-4" style={{ color: "#6b5e4e" }}>
-            הצטרף לאלפי אנשים שמורידים משקל יחד עם Wingpact
+            התחילו לרדת במשקל יחד עם חברים, במבנה כנף
           </p>
           <Link
             href="/dashboard"

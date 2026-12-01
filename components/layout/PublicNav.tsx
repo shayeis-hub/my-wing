@@ -65,7 +65,7 @@ export function PublicNav({ lang = "he", onToggleLang }: PublicNavProps) {
           <circle cx="20" cy="23" r="3.5" fill="#1a1814" />
           <circle cx="52" cy="23" r="3.5" fill="#1a1814" />
         </svg>
-        <span style={{ fontWeight: 900, fontSize: 18, letterSpacing: "-0.03em" }}>Wingpact</span>
+        <span style={{ fontWeight: 900, fontSize: 18, letterSpacing: "-0.03em" }}>{lang === "he" ? "מבנה כנף" : "Wingpact"}</span>
       </Link>
 
       {/* Nav actions */}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 
-export const metadata = { title: "מחירים – Wingpact | מבנה כנף" };
+export const metadata = { title: "מחירים – מבנה כנף" };
 
 const FREE_FEATURES = [
   "צ׳ק-אפ יומי (מים, ירקות, צעדים, מצב רוח, משקל)",

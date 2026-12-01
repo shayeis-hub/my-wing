@@ -299,7 +299,7 @@ function SubscriptionPageInner() {
             <div>
               <p className={`font-black text-lg ${premium ? "text-white" : "text-wing-ink"}`}>
                 {grandfathered
-                  ? "Wingpact Founders"
+                  ? (lang === "he" ? "מייסדי מבנה כנף" : "Wingpact Founders")
                   : premium
                   ? t("upgrade_active")
                   : inTrial

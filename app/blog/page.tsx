@@ -21,7 +21,7 @@ export default function BlogPage() {
       {/* Hero */}
       <section className="px-6 py-14 text-center max-w-3xl mx-auto">
         <h1 className="text-4xl font-bold mb-3" style={{ color: "#1a1814" }}>
-          בלוג Wingpact
+          בלוג מבנה כנף
         </h1>
         <p className="text-lg" style={{ color: "#6b5e4e" }}>
           מדע, טיפים ומוטיבציה לדרך לעבר המשקל שלך

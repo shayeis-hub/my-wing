@@ -4,7 +4,7 @@ import { Providers } from "@/components/Providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Wingpact | מבנה כנף",
+  title: "מבנה כנף",
   description: "אפליקציית תמיכה חברתית לירידה במשקל",
   manifest: "/manifest.json",
   icons: {

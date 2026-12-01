@@ -31,7 +31,7 @@ export function DailyPromptCard({
   onResponseDeleted,
   onReactionsChanged,
 }: DailyPromptCardProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
@@ -83,7 +83,7 @@ export function DailyPromptCard({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5">
-            <p className="text-sm font-bold text-wing-ink leading-tight">Wingpact</p>
+            <p className="text-sm font-bold text-wing-ink leading-tight">{lang === "he" ? "מבנה כנף" : "Wingpact"}</p>
             <span className="font-mono text-[9px] tracking-[0.16em] uppercase text-wing-heat bg-wing-elevated border border-wing-border rounded-full px-1.5 py-0.5 font-bold">
               {t("feed_prompt_system_badge") as string}
             </span>

@@ -735,7 +735,7 @@ export const T = {
     // Hamburger menu
     menu_title: "Menu",
     menu_profile: "My Profile",
-    menu_wing: "Wingpact",
+    menu_wing: "מבנה כנף",
     menu_language: "Language",
     menu_contact: "Contact Us",
     menu_privacy: "Privacy Policy",
@@ -746,7 +746,7 @@ export const T = {
     lang_en: "English",
 
     // Auth
-    app_name: "Wingpact",
+    app_name: "מבנה כנף",
     app_tagline: "Lose weight together",
     login_email: "Email",
     login_password: "Password",
@@ -987,7 +987,7 @@ export const T = {
 
     // Profile
     profile_title: "My Profile",
-    profile_wing_btn: "Wingpact",
+    profile_wing_btn: "מבנה כנף",
     profile_my_data: "My Data",
     profile_age: "Age",
     profile_height: "Height",
@@ -1043,7 +1043,7 @@ export const T = {
     // Steps / Calendar / Wing
     steps_title: "Leaderboard",
     calendar_title: "Calendar",
-    wing_title: "Wingpact",
+    wing_title: "מבנה כנף",
 
     // Onboarding
     ob_step0_title: (name: string) => `Hey ${name}!\nLet's find your Wing.`,

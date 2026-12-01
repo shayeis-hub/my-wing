@@ -3,7 +3,7 @@ import Image from "next/image";
 import { AppleBadge, GooglePlayBadge, WingLogo } from "../shared";
 
 export const metadata: Metadata = {
-  title: "Wingpact מצב ספר - האפליקציה המלווה ל\"הרגל אחד בכל פעם\"",
+  title: "מבנה כנף מצב ספר - האפליקציה המלווה ל\"הרגל אחד בכל פעם\"",
   description:
     "האפליקציה המלווה לספר \"הרגל אחד בכל פעם\". מזינים את הקוד מהספר, מתקינים הרגל אחד בכל פעם, ועוקבים עם צ'ק-אין יומי וניתוח ארוחות ב-AI.",
 };
@@ -15,7 +15,7 @@ export default function OneHabitLandingHe() {
       <header className="max-w-5xl mx-auto flex items-center justify-between px-6 py-6">
         <div className="flex items-center gap-2.5">
           <WingLogo size={30} />
-          <span className="text-sm font-bold text-wing-muted whitespace-nowrap">Wingpact · מצב ספר</span>
+          <span className="text-sm font-bold text-wing-muted whitespace-nowrap">מבנה כנף · מצב ספר</span>
         </div>
         <div className="flex items-center gap-5 whitespace-nowrap">
           <a href="/?lang=en" className="text-sm font-medium text-wing-muted hover:text-wing-ink transition-colors">
@@ -113,8 +113,8 @@ export default function OneHabitLandingHe() {
         <div className="grid md:grid-cols-3 gap-6">
           <div className="bg-wing-surface border border-wing-border rounded-2xl p-6">
             <div className="w-9 h-9 rounded-full bg-wing-ink text-wing-bg flex items-center justify-center font-black mb-4">1</div>
-            <p className="font-bold mb-1.5">מורידים את Wingpact</p>
-            <p className="text-sm text-wing-ink/65 leading-relaxed">מהאפ סטור או מ-Google Play למעלה. נרשמים עם מייל או גוגל - אותו חשבון כמו כל משתמש Wingpact.</p>
+            <p className="font-bold mb-1.5">מורידים את מבנה כנף</p>
+            <p className="text-sm text-wing-ink/65 leading-relaxed">מהאפ סטור או מ-Google Play למעלה. נרשמים עם מייל או גוגל - אותו חשבון כמו כל משתמש מבנה כנף.</p>
           </div>
           <div className="bg-wing-surface border border-wing-border rounded-2xl p-6">
             <div className="w-9 h-9 rounded-full bg-wing-ink text-wing-bg flex items-center justify-center font-black mb-4">2</div>
@@ -176,7 +176,7 @@ export default function OneHabitLandingHe() {
             <p className="text-sm text-wing-ink/65 leading-relaxed">לא. הספר מציע בדיקת יציבות: האם עשיתם את זה לפחות ב־11 מתוך 14 הימים האחרונים. הפיכה לאוטומטי לגמרי לוקחת בדרך כלל יותר זמן (חציוני של 66 ימים, בטווח 18 עד 254).</p>
           </div>
           <div>
-            <p className="font-bold mb-1">אני כבר משתמש Wingpact - אפשר להזין קוד?</p>
+            <p className="font-bold mb-1">אני כבר משתמש במבנה כנף - אפשר להזין קוד?</p>
             <p className="text-sm text-wing-ink/65 leading-relaxed">כן. בהגדרות יש &quot;יש לי קוד מהספר&quot; - זה מוסיף את מצב הספר לחשבון הקיים, בלי הרשמה חדשה.</p>
           </div>
           <div>
@@ -195,7 +195,7 @@ export default function OneHabitLandingHe() {
         <div className="max-w-5xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-wing-muted">
           <div className="flex items-center gap-2">
             <WingLogo size={22} />
-            <span>Wingpact</span>
+            <span>מבנה כנף</span>
           </div>
           <div className="flex gap-6">
             <a href="https://wingpact.app/privacy" className="hover:text-wing-ink transition-colors">פרטיות</a>

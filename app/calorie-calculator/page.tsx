@@ -238,7 +238,7 @@ export default function CalculatorPage() {
                 className="inline-block px-8 py-3 rounded-full text-white font-semibold text-sm"
                 style={{ background: "linear-gradient(135deg, #f5dd4b, #ff6b47)" }}
               >
-                התחל לעקוב עם Wingpact
+                התחל לעקוב עם מבנה כנף
               </Link>
             </div>
           </div>
