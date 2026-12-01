@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { PublicNav } from "@/components/layout/PublicNav";
+import { AppleBadge, GooglePlayBadge } from "@/app/onehabit/shared";
 import { useState, useEffect } from "react";
 import {
   Camera, ClipboardCheck, MessageCircle, Footprints,
@@ -45,6 +46,7 @@ const COPY = {
     cta_start: "התחל חינם",
     cta_pricing: "ראה מחירים",
     cta_trial: "ניסיון חינם 21 יום · לא צריך כרטיס אשראי",
+    stores_label: "האפליקציה זמינה להורדה בחנויות",
     concept_text:
       "כשהעוף המוביל שובר את הרוח, כל שאר חברי הלהקה צורכים פחות אנרגיה. זה הרעיון מאחורי Wingpact — ",
     concept_bold: "לטוס ביחד, להגיע רחוק יותר.",
@@ -104,6 +106,7 @@ const COPY = {
     cta_start: "Start for free",
     cta_pricing: "View pricing",
     cta_trial: "21-day free trial · No credit card required",
+    stores_label: "Available on the App Store and Google Play",
     concept_text:
       "When the lead bird breaks the wind, every other member of the flock uses less energy. That's the idea behind Wingpact — ",
     concept_bold: "fly together, go further.",
@@ -275,6 +278,11 @@ export default function LandingPage() {
           </Link>
         </div>
         <p style={{ fontSize: 13, color: MUTED, marginTop: 16 }}>{t.cta_trial}</p>
+        <p style={{ fontSize: 13, fontWeight: 600, color: MUTED, margin: "28px 0 12px" }}>{t.stores_label}</p>
+        <div dir="ltr" style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+          <AppleBadge />
+          <GooglePlayBadge />
+        </div>
       </section>
 
       {/* ── V-formation concept ── */}
