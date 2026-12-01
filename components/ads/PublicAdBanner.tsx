@@ -50,7 +50,7 @@ export function PublicAdBanner({ slot, format = "auto", className = "" }: Public
   if (isNativeApp()) return null;
 
   return (
-    <div className={`w-full overflow-hidden ${className}`}>
+    <div className={`public-ad w-full overflow-hidden ${className}`}>
       <ins
         className="adsbygoogle"
         style={{ display: "block" }}

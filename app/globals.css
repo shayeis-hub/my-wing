@@ -152,3 +152,8 @@ body[data-typing="true"] .chat-screen {
 .prose li + li { margin-top: 0.5em; }
 .prose a { color: #d4541a; text-decoration: underline; }
 .prose strong { font-weight: 700; }
+
+/* AdSense leaves an empty reserved block (here 280px tall) when no ad is
+   delivered ("unfilled"). Collapse the whole banner, margins included, so
+   pages don't show a big blank gap where the ad would have been. */
+.public-ad:has(ins.adsbygoogle[data-ad-status="unfilled"]) { display: none; }
