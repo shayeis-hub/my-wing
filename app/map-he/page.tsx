@@ -138,7 +138,7 @@ function CompassIcon() {
       viewBox="0 0 100 100"
       width={72}
       height={72}
-      style={{ opacity: 0.75 }}
+      style={{ opacity: 0.75, display: "block", margin: "0 auto" }}
       aria-hidden="true"
     >
       <circle cx="50" cy="50" r="46" fill="none" stroke="#9C875F" strokeWidth="2" />
