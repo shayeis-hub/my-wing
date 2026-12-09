@@ -6,7 +6,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/Button";
 import { AlertTriangle } from "lucide-react";
-import { deleteUser } from "firebase/auth";
+import { signOut } from "firebase/auth";
+import { auth } from "@/lib/firebase/config";
 import toast from "react-hot-toast";
 
 export default function DeleteAccountPage() {
@@ -44,12 +45,15 @@ export default function DeleteAccountPage() {
           /* ignore — proceed with account deletion */
         }
       }
-      const [{ doc: fsDoc, deleteDoc: fsDeleteDoc }, { db }] = await Promise.all([
-        import("firebase/firestore"),
-        import("@/lib/firebase/config"),
-      ]);
-      await fsDeleteDoc(fsDoc(db, "users", firebaseUser.uid));
-      await deleteUser(firebaseUser);
+      // Final, server-side step: files, users/{uid} doc and the Auth user
+      // (clients are not allowed to delete users/{uid} — Firestore rules).
+      const finalRes = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ finalize: true }),
+      });
+      if (!finalRes.ok) throw new Error("finalize-failed");
+      await signOut(auth).catch(() => {});
       toast.success(t("delete_success") as string);
       router.replace("/login");
     } catch (err: unknown) {

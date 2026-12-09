@@ -1,5 +1,20 @@
 import * as admin from "firebase-admin";
 
+export const PROD_FIREBASE_PROJECT_ID = "my-wing-46c77";
+
+/**
+ * Fail closed: a non-production runtime (Vercel Preview/Development, local
+ * dev, CI) must never operate on the production Firebase project. Escape
+ * hatch for a deliberate local maintenance run: ALLOW_PROD_FIREBASE=1.
+ * Emulator runs (FIRESTORE_EMULATOR_HOST set) are always safe.
+ */
+export function assertSafeFirebaseTarget(projectId: string | undefined, env: NodeJS.ProcessEnv = process.env) {
+  if (projectId !== PROD_FIREBASE_PROJECT_ID) return;
+  if (env.FIRESTORE_EMULATOR_HOST || env.ALLOW_PROD_FIREBASE === "1") return;
+  if (env.VERCEL_ENV === "production") return;
+  throw new Error("Refusing to use the production Firebase project outside a production deployment");
+}
+
 function getAdminApp() {
   if (admin.apps.length) return admin.apps[0]!;
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -18,6 +33,7 @@ function getAdminApp() {
     serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, "\n");
   }
 
+  assertSafeFirebaseTarget((serviceAccount as { project_id?: string }).project_id);
   return admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
 }
 

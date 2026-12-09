@@ -1,0 +1,21 @@
+name: CI
+# Tests only. This workflow never deploys and never holds Firebase/Vercel secrets.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci --legacy-peer-deps
+      - run: npx tsc --noEmit
+      - run: npx vitest run tests/api
+      - run: npx firebase-tools@15 emulators:exec --only firestore,storage --project demo-wingpact-test "npx vitest run tests/rules"

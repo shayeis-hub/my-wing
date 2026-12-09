@@ -291,7 +291,7 @@ function StepsPageInner() {
           )}
 
           {/* Connect / grant access when not connected */}
-          {fitConnected === false && !healthUnavailable && (
+          {native && fitConnected === false && !healthUnavailable && (
             <button
               onClick={() => (native ? handleManualSync() : connectGoogleFit(firebaseUser.uid))}
               className="text-xs bg-wing-ink text-wing-elevated font-bold px-3 py-1.5 rounded-xl"

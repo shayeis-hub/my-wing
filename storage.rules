@@ -2,9 +2,24 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    // Phase 0 security: `read` used to include `list` for ANY signed-in user.
+    // Now: `list` is closed everywhere, and `get` (direct SDK/API read by path)
+    // is limited to the owner or someone who shares the owner's wing.
+    // NOTE: images already displayed in the app use tokenized download URLs
+    // (getDownloadURL), which bypass these rules; see SECURITY_REMEDIATION_PLAN
+    // "media" section for the token-rotation / signed-URL migration.
+    function ownerOrWingmate(ownerId) {
+      return request.auth != null && (
+        request.auth.uid == ownerId ||
+        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('wingId', '__none__')
+          in firestore.get(/databases/(default)/documents/users/$(ownerId)).data.get('wingIds', [])
+      );
+    }
+
     // Meal images: only uploader can write, wing members can read
     match /meals/{userId}/{fileName} {
-      allow read: if request.auth != null;
+      allow get: if ownerOrWingmate(userId);
+      allow list: if false;
       allow write: if request.auth != null && request.auth.uid == userId
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
@@ -12,7 +27,8 @@ service firebase.storage {
 
     // Profile avatars
     match /avatars/{userId}/{fileName} {
-      allow read: if request.auth != null;
+      allow get: if ownerOrWingmate(userId);
+      allow list: if false;
       allow write: if request.auth != null && request.auth.uid == userId
         && request.resource.size < 2 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
@@ -31,9 +47,11 @@ service firebase.storage {
 
     // Feed post images
     match /posts/{userId}/{fileName} {
-      allow read: if request.auth != null;
+      allow get: if ownerOrWingmate(userId);
+      allow list: if false;
       allow write: if request.auth != null && request.auth.uid == userId
-        && request.resource.size < 10 * 1024 * 1024;
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
   }
 }

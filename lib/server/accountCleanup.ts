@@ -128,3 +128,22 @@ export async function purgeUserData(uid: string): Promise<void> {
     dailyUsageSnap.docs.map((d) => (batch: FirebaseFirestore.WriteBatch) => batch.delete(d.ref))
   );
 }
+
+
+/**
+ * Final step of account deletion: the user's Storage files, remaining
+ * subcollections, the users/{uid} doc and the Firebase Auth user. Runs only
+ * on the server (Admin SDK) because clients cannot delete users/{uid}.
+ */
+export async function finalizeAccountDeletion(uid: string): Promise<void> {
+  getAdminApp();
+  const db = admin.firestore();
+  const bucket = storageBucket();
+  for (const prefix of ["meals", "avatars", "posts", "menus"]) {
+    await bucket.deleteFiles({ prefix: `${prefix}/${uid}/` }).catch(() => { /* none */ });
+  }
+  await db.recursiveDelete(db.collection("users").doc(uid));
+  await admin.auth().deleteUser(uid).catch((e: { code?: string }) => {
+    if (e?.code !== "auth/user-not-found") throw e;
+  });
+}

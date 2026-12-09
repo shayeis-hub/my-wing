@@ -4,15 +4,29 @@ export const dynamic = "force-dynamic";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { generatePersonalDaySummary } from "@/lib/ai/claude";
 import { getCurrentHabit } from "@/lib/book/habits";
+import { getUidFromRequest } from "@/lib/server/auth";
+import { isWingMember } from "@/lib/server/notifyAuth";
+import { getLimits, reserveUsage } from "@/lib/server/limits";
 
 export async function POST(req: NextRequest) {
+  const uid = await getUidFromRequest(req);
+  if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const { wingId, userId, date, checkin, userProfile, lang } = await req.json();
-    if (!wingId || !userId || !date || !checkin) {
+    const { wingId, date, checkin, userProfile, lang } = await req.json();
+    // The caller is always the token's uid; any userId in the body is ignored.
+    const userId = uid;
+    if (typeof wingId !== "string" || typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !checkin) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
     getAdminApp();
+    if (!(await isWingMember(wingId, uid)).ok) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const limits = await getLimits();
+    if (!(await reserveUsage(uid, date, "closeDay", 1, limits.closeDay))) {
+      return NextResponse.json({ error: "DAILY_LIMIT" }, { status: 429 });
+    }
 
     // Fetch today's meals for this user
     const mealsSnap = await admin.firestore()
@@ -94,7 +108,7 @@ export async function POST(req: NextRequest) {
     // Save summary back to the checkin document
     const checkinRef = admin.firestore()
       .collection(`wings/${wingId}/checkins`)
-      .doc(checkin.id);
+      .doc(`${uid}_${date}`);
     await checkinRef.update({ daySummary: result });
 
     return NextResponse.json(result);

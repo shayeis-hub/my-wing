@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import type { SubscriptionProvider } from "@/types";
@@ -42,6 +43,11 @@ async function resolveUserRef(
   return null;
 }
 
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
   let payload: { event?: RevenueCatEvent };
@@ -60,7 +66,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Webhook not configured" }, { status: 500 });
   }
   const receivedAuth = req.headers.get("authorization") ?? "";
-  if (receivedAuth !== expectedAuth) {
+  if (!safeEqual(receivedAuth, expectedAuth)) {
     console.warn("RevenueCat webhook auth mismatch — rejecting");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

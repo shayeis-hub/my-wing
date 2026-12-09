@@ -340,11 +340,7 @@ function CheckinPageInner() {
     if (!myCheckin || !user?.wingId || !firebaseUser) return;
     setClosingDay(true);
     try {
-      const res = await fetch("/api/ai/close-day", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wingId: user.wingId, userId: firebaseUser.uid, date: today, checkin: myCheckin, userProfile: user.profile, lang }),
-      });
+      const res = await postAuthed("/api/ai/close-day", { wingId: user.wingId, userId: firebaseUser.uid, date: today, checkin: myCheckin, userProfile: user.profile, lang });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         if (res.status === 503 || body?.error === "OVERLOADED") {

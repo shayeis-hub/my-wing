@@ -18,6 +18,11 @@ export async function POST(req: NextRequest) {
   if (!plan || !(plan in COACH_PLANS)) {
     return NextResponse.json({ error: "Invalid plan" }, { status: 400 });
   }
+  // Paid plans are granted only by an admin / verified payment, never by
+  // self-activation. Only the one-time free trial can be activated here.
+  if (plan !== "free") {
+    return NextResponse.json({ error: "Paid plans are not self-service" }, { status: 403 });
+  }
 
   getAdminApp();
   const db = admin.firestore();

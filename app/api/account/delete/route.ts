@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUidFromRequest } from "@/lib/server/auth";
-import { purgeUserData } from "@/lib/server/accountCleanup";
+import { purgeUserData, finalizeAccountDeletion } from "@/lib/server/accountCleanup";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,16 @@ export async function POST(req: NextRequest) {
     const uid = await getUidFromRequest(req);
     if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    await purgeUserData(uid);
+    // Step 1 (default): purge wing-scoped data. Step 2 ({finalize:true}, after
+    // the client has left its wing): delete files, the users doc and the Auth
+    // user, all server-side — the Firestore rules intentionally do not let a
+    // client delete users/{uid} (S-09).
+    const body = await req.json().catch(() => ({}));
+    if (body?.finalize === true) {
+      await finalizeAccountDeletion(uid);
+    } else {
+      await purgeUserData(uid);
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Account data purge error:", err);

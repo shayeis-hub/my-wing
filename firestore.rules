@@ -45,7 +45,23 @@ service cloud.firestore {
       // absent/unset means "not admin" per isAdmin() above — found via QA,
       // 2026-09, that a client could otherwise self-grant admin at signup).
       allow create: if request.auth != null &&
-        ((request.auth.uid == userId && !('role' in request.resource.data)) || isAdmin());
+        (isAdmin() ||
+         (request.auth.uid == userId
+          // Signup may write ONLY the plain profile fields createUserDoc()
+          // sends. Privileged fields (subscription, coachAccess, bookAccess,
+          // coach, trophies, wingIds, trialStartsAt, role, ...) are set only
+          // by server routes via the Admin SDK (Phase 0 security fix S-03).
+          && request.resource.data.keys().hasOnly(
+               ['uid', 'email', 'displayName', 'photoURL', 'wingId',
+                'accountType', 'profile', 'createdAt'])
+          && request.resource.data.get('uid', userId) == userId
+          && request.resource.data.get('email', null) == request.auth.token.get('email', null)
+          && request.resource.data.get('wingId', null) == null
+          && request.resource.data.get('accountType', 'personal') in ['personal', 'business']
+          && request.resource.data.get('createdAt', request.time) == request.time
+          && request.resource.data.get('profile', {}).keys().hasOnly(
+               ['age', 'heightCm', 'weightKg', 'targetWeightKg', 'gender',
+                'activityLevel', 'dailyCalorieTarget', 'stepsGoal'])));
 
       // Updating your own doc is restricted to a whitelist of fields the
       // client legitimately writes directly (push token, avatar, profile
@@ -73,9 +89,11 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
 
-      // Daily usage counters — only the owner can read/write
+      // Daily usage counters — the owner may read; ONLY the server writes
+      // (clients could otherwise reset their own AI quota; S-04).
       match /dailyUsage/{date} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
       }
 
       // Per-conversation "last read" markers for the dietitian chat (unread counters).
@@ -89,7 +107,9 @@ service cloud.firestore {
       allow read: if request.auth != null &&
         (request.auth.uid in resource.data.memberIds ||
          request.auth.uid == resource.data.ownerId);
-      allow create: if request.auth != null;
+      // Wings are created only by /api/wing/create (Admin SDK). A client-created
+      // wing could list arbitrary memberIds (S-02).
+      allow create: if false;
       // Members may update the wing doc from the client ONLY for
       // activeChallenge. Privileged fields (ownerId, adminIds, name,
       // inviteToken, and — as of 2026-09, found via QA — members/memberIds)
@@ -147,7 +167,8 @@ service cloud.firestore {
         allow read: if request.auth != null &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
         allow create: if request.auth != null &&
-          request.auth.uid == request.resource.data.userId;
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
         allow update, delete: if request.auth != null &&
           request.auth.uid == resource.data.userId;
       }
@@ -157,7 +178,8 @@ service cloud.firestore {
         allow read: if request.auth != null &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
         allow create: if request.auth != null &&
-          request.auth.uid == request.resource.data.userId;
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
         allow update, delete: if request.auth != null &&
           request.auth.uid == resource.data.userId;
       }

@@ -6,9 +6,11 @@ export const dynamic = "force-dynamic";
 // analysis + a slow retry chain can exceed Vercel's default 10s timeout.
 export const maxDuration = 60;
 import { analyzeMealImage, analyzeMealImages, analyzeMealText } from "@/lib/ai/claude";
-import { isGrandfathered, isPremium, FREE_LIMITS, type Plan, type AccessGrants } from "@/lib/subscription";
+import { isGrandfathered, isPremium, type Plan, type AccessGrants } from "@/lib/subscription";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
+import { getLimits, reserveUsage, releaseUsage } from "@/lib/server/limits";
+import { allowedStorageImageUrl } from "@/lib/server/imageUrl";
 import { getCurrentHabit, type HabitProgressMap } from "@/lib/book/habits";
 import { menuToPromptText, normalizeMenuMatch, sanitizeMenu } from "@/lib/coach/menu";
 import type { MealAnalysis } from "@/types";
@@ -39,32 +41,6 @@ async function getUserPlanAdmin(
   };
 }
 
-// Reserves `amount` toward today's photo quota atomically (read-check-write
-// in one transaction) — the old check-then-increment-later pattern had a
-// TOCTOU race: two concurrent requests could each read the same "under
-// limit" count and both proceed, together exceeding it (found via QA,
-// 2026-09). Returns false (writes nothing) if the reservation wouldn't fit.
-// Also now counts a multi-image submission's actual size, not a flat 1 —
-// same finding: a 5-photo batch used to cost exactly as much quota as one.
-async function reserveMealQuota(uid: string, date: string, amount: number): Promise<boolean> {
-  const ref = admin.firestore().doc(`users/${uid}/dailyUsage/${date}`);
-  return admin.firestore().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const current = (snap.data() as { mealPhotos?: number } | undefined)?.mealPhotos ?? 0;
-    if (current + amount > FREE_LIMITS.mealPhotosPerDay) return false;
-    tx.set(ref, { mealPhotos: admin.firestore.FieldValue.increment(amount), date }, { merge: true });
-    return true;
-  });
-}
-
-// Gives back a reservation if the analysis call itself failed after — a
-// user shouldn't lose quota for a request that never actually produced a result.
-async function releaseMealQuota(uid: string, date: string, amount: number): Promise<void> {
-  await admin.firestore().doc(`users/${uid}/dailyUsage/${date}`)
-    .set({ mealPhotos: admin.firestore.FieldValue.increment(-amount) }, { merge: true })
-    .catch(() => { /* best-effort — a failed release just costs the user one grace photo, not worth failing the request over */ });
-}
-
 // Server-side cap matching the client's own multi-image limit
 // (app/(app)/meals/page.tsx caps at 5) — without this, one request could
 // claim to submit an unbounded number of images while the old flat "-1
@@ -77,14 +53,18 @@ const MAX_IMAGES_PER_REQUEST = 5;
 // and returns it as base64 — used when reanalyzing a SAVED meal, where the
 // browser only has the URL, not the original file. Server-to-server fetch
 // avoids the CORS restrictions a client-side fetch/canvas would hit.
+const MAX_FETCH_BYTES = 8 * 1024 * 1024;
 async function fetchImageAsBase64(url: string): Promise<{ base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" } | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
+    const len = Number(res.headers.get("content-length") ?? 0);
+    if (len > MAX_FETCH_BYTES) return null;
     const contentType = res.headers.get("content-type") ?? "";
     const mediaType: "image/jpeg" | "image/png" | "image/webp" =
       contentType.includes("png") ? "image/png" : contentType.includes("webp") ? "image/webp" : "image/jpeg";
     const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > MAX_FETCH_BYTES) return null;
     return { base64: buf.toString("base64"), mediaType };
   } catch {
     return null;
@@ -137,7 +117,9 @@ export async function POST(req: NextRequest) {
     // Reanalyzing a SAVED meal: the client only has the Storage URL, not the
     // original file, so fetch and encode it server-side.
     if (!base64Image && !base64Images && imageUrl) {
-      const fetched = await fetchImageAsBase64(imageUrl);
+      const safeUrl = allowedStorageImageUrl(imageUrl, process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET, uid);
+      if (!safeUrl) return NextResponse.json({ error: "Invalid imageUrl" }, { status: 400 });
+      const fetched = await fetchImageAsBase64(safeUrl);
       if (fetched) {
         base64Image = fetched.base64;
         mediaType = fetched.mediaType;
@@ -157,12 +139,17 @@ export async function POST(req: NextRequest) {
     // the (slow, costly) AI call means a request that turns out to fail
     // never should have held the quota — released in the catch below.
     const imageCount = base64Image ? 1 : (Array.isArray(base64Images) ? base64Images.length : 0);
-    const needsQuota = imageCount > 0 && !grandfathered && !premium;
+    const limits = await getLimits();
+    const tier = premium || grandfathered ? limits.premium : limits.free;
+    const isText = !!textDescription && imageCount === 0;
+    const usageField = isText ? "mealText" : "mealPhotos";
+    const usageAmount = isText ? 1 : imageCount;
+    const needsQuota = usageAmount > 0;
     if (needsQuota) {
-      const reserved = await reserveMealQuota(uid, today, imageCount);
+      const reserved = await reserveUsage(uid, today, usageField, usageAmount, isText ? tier.mealText : tier.mealPhotos);
       if (!reserved) {
         return NextResponse.json(
-          { error: "MEAL_LIMIT_REACHED", limit: FREE_LIMITS.mealPhotosPerDay },
+          { error: isText ? "TEXT_LIMIT_REACHED" : "MEAL_LIMIT_REACHED", limit: isText ? tier.mealText : tier.mealPhotos },
           { status: 403 }
         );
       }
@@ -182,19 +169,19 @@ export async function POST(req: NextRequest) {
       }
 
       if (!base64Image || !mediaType) {
-        if (needsQuota) await releaseMealQuota(uid, today, imageCount); // reserved but never actually used
+        if (needsQuota) await releaseUsage(uid, today, usageField, usageAmount); // reserved but never actually used
         return NextResponse.json({ error: "Missing image data" }, { status: 400 });
       }
 
       const analysis = await analyzeMealImage(base64Image, mediaType, hint, lang ?? "he", previousAnalysis, habit, menuText);
       return finish(analysis);
     } catch (err) {
-      if (needsQuota) await releaseMealQuota(uid, today, imageCount);
+      if (needsQuota) await releaseUsage(uid, today, usageField, usageAmount);
       throw err;
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("Meal analysis error:", msg);
-    return NextResponse.json({ error: "Analysis failed", detail: msg }, { status: 500 });
+    return NextResponse.json({ error: "Analysis failed" }, { status: 500 });
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { Resend } from "resend";
+import { allowRate } from "@/lib/server/limits";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,16 @@ export async function POST(req: NextRequest) {
     }
     if (!["bug", "idea", "other"].includes(body.subject)) {
       return NextResponse.json({ error: "Invalid subject" }, { status: 400 });
+    }
+
+    if (body.name.length > 100 || body.email.length > 200 || body.message.length > 5000 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim())) {
+      return NextResponse.json({ error: "Invalid fields" }, { status: 400 });
+    }
+    getAdminApp();
+    const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
+    if (!(await allowRate(`contact:${ip}`, 5, 3600))) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
     }
 
     const name = body.name.trim();
