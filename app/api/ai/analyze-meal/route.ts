@@ -10,7 +10,8 @@ import { isGrandfathered, isPremium, type Plan, type AccessGrants } from "@/lib/
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
 import { getLimits, reserveUsage, releaseUsage } from "@/lib/server/limits";
-import { allowedStorageImageUrl } from "@/lib/server/imageUrl";
+import { ownMealPath } from "@/lib/server/imageUrl";
+import { storageBucket } from "@/lib/server/coachMenu";
 import { getCurrentHabit, type HabitProgressMap } from "@/lib/book/habits";
 import { menuToPromptText, normalizeMenuMatch, sanitizeMenu } from "@/lib/coach/menu";
 import type { MealAnalysis } from "@/types";
@@ -54,17 +55,15 @@ const MAX_IMAGES_PER_REQUEST = 5;
 // browser only has the URL, not the original file. Server-to-server fetch
 // avoids the CORS restrictions a client-side fetch/canvas would hit.
 const MAX_FETCH_BYTES = 8 * 1024 * 1024;
-async function fetchImageAsBase64(url: string): Promise<{ base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" } | null> {
+async function fetchImageAsBase64(path: string): Promise<{ base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" } | null> {
   try {
-    const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
-    const len = Number(res.headers.get("content-length") ?? 0);
-    if (len > MAX_FETCH_BYTES) return null;
-    const contentType = res.headers.get("content-type") ?? "";
+    const file = storageBucket().file(path);
+    const [meta] = await file.getMetadata();
+    if (Number(meta.size ?? 0) > MAX_FETCH_BYTES) return null;
+    const ct = String(meta.contentType ?? "");
     const mediaType: "image/jpeg" | "image/png" | "image/webp" =
-      contentType.includes("png") ? "image/png" : contentType.includes("webp") ? "image/webp" : "image/jpeg";
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_FETCH_BYTES) return null;
+      ct.includes("png") ? "image/png" : ct.includes("webp") ? "image/webp" : "image/jpeg";
+    const [buf] = await file.download();
     return { base64: buf.toString("base64"), mediaType };
   } catch {
     return null;
@@ -86,7 +85,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     let { base64Image, mediaType } = body;
-    const { base64Images, hint, previousAnalysis, textDescription, lang, imageUrl } = body;
+    const { base64Images, hint, previousAnalysis, textDescription, lang, imageUrl, imagePath } = body;
 
     getAdminApp();
     const { email: userEmail, sub, grants, habitProgress } = await getUserPlanAdmin(uid);
@@ -116,10 +115,10 @@ export async function POST(req: NextRequest) {
 
     // Reanalyzing a SAVED meal: the client only has the Storage URL, not the
     // original file, so fetch and encode it server-side.
-    if (!base64Image && !base64Images && imageUrl) {
-      const safeUrl = allowedStorageImageUrl(imageUrl, process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET, uid);
-      if (!safeUrl) return NextResponse.json({ error: "Invalid imageUrl" }, { status: 400 });
-      const fetched = await fetchImageAsBase64(safeUrl);
+    if (!base64Image && !base64Images && (imageUrl || imagePath)) {
+      const safePath = ownMealPath({ imagePath, imageUrl }, process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET, uid);
+      if (!safePath) return NextResponse.json({ error: "Invalid image" }, { status: 400 });
+      const fetched = await fetchImageAsBase64(safePath);
       if (fetched) {
         base64Image = fetched.base64;
         mediaType = fetched.mediaType;

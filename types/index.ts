@@ -129,7 +129,12 @@ export interface Meal {
   wingId: string;
   userId: string;
   userName: string;
+  /** Legacy tokenized URL (pre-2026-12). Never displayed directly; resolved server-side via imagePath. */
   imageURL?: string;
+  /** Storage object path (meals/{uid}/{file}); shown only through /api/media/sign. */
+  imagePath?: string;
+  /** "private" hides the image from wing members (owner and coach only). */
+  visibility?: "private";
   analysis: MealAnalysis;
   notes?: string;
   comments?: Encouragement[];
@@ -212,7 +217,9 @@ export interface WingPost {
   userName: string;
   userPhotoURL?: string;
   text?: string;              // Optional text content (one of text/image required)
-  imageURL?: string;          // Optional image
+  imageURL?: string;          // Legacy tokenized URL (not displayed)
+  imagePath?: string;         // Storage path; shown only via /api/media/sign
+  visibility?: "private";
   reactions?: Reaction[];
   comments?: Encouragement[];
   createdAt: Timestamp;

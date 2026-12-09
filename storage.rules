@@ -2,12 +2,12 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Phase 0 security: `read` used to include `list` for ANY signed-in user.
-    // Now: `list` is closed everywhere, and `get` (direct SDK/API read by path)
-    // is limited to the owner or someone who shares the owner's wing.
-    // NOTE: images already displayed in the app use tokenized download URLs
-    // (getDownloadURL), which bypass these rules; see SECURITY_REMEDIATION_PLAN
-    // "media" section for the token-rotation / signed-URL migration.
+    // Phase 0 security. meals/ and posts/ are NOT readable by any client:
+    // the server authorises each item (owner / current wing member / coach)
+    // and hands out short-lived signed URLs (/api/media/sign). Clients must
+    // not be able to call getDownloadURL either, since that would mint a
+    // permanent token URL that bypasses per-item authorisation.
+    // avatars/: profile pictures, readable by the owner and wing-mates; no list.
     function ownerOrWingmate(ownerId) {
       return request.auth != null && (
         request.auth.uid == ownerId ||
@@ -18,8 +18,7 @@ service firebase.storage {
 
     // Meal images: only uploader can write, wing members can read
     match /meals/{userId}/{fileName} {
-      allow get: if ownerOrWingmate(userId);
-      allow list: if false;
+      allow read: if false;
       allow write: if request.auth != null && request.auth.uid == userId
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
@@ -47,8 +46,7 @@ service firebase.storage {
 
     // Feed post images
     match /posts/{userId}/{fileName} {
-      allow get: if ownerOrWingmate(userId);
-      allow list: if false;
+      allow read: if false;
       allow write: if request.auth != null && request.auth.uid == userId
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');

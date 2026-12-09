@@ -1,5 +1,6 @@
 "use client";
 
+import { SecureImage } from "@/components/media/SecureImage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { postAuthed } from "@/lib/utils/postAuthed";
 import { useRouter } from "next/navigation";
@@ -195,7 +196,7 @@ export function CoachChat({
               {it.kind === "meal" && (
                 <div className="flex justify-start">
                   <div className="max-w-[85%] rounded-2xl bg-wing-surface border border-wing-border overflow-hidden">
-                    {it.meal.imageURL && /* eslint-disable-next-line @next/next/no-img-element */ <img src={it.meal.imageURL} alt="" className="w-full max-h-44 object-cover" />}
+                    {(it.meal.imagePath || it.meal.imageURL) && <SecureImage item={{ kind: "meal", wingId: it.meal.wingId, id: it.meal.id }} className="w-full max-h-44 object-cover" />}
                     <div className="px-3 py-2">
                       <p className="text-[10px] font-bold text-wing-heat">{he ? `ארוחה · ${MEAL_TYPE_HE[it.meal.mealType] ?? ""}` : "Meal"}</p>
                       <p className="text-sm text-wing-ink font-semibold">{it.meal.analysis?.description || (he ? "ארוחה" : "Meal")}</p>
@@ -213,7 +214,7 @@ export function CoachChat({
               {it.kind === "post" && (
                 <div className={cn("flex", it.mine ? "justify-end" : "justify-start")}>
                   <div className="max-w-[85%] rounded-2xl bg-wing-surface border border-wing-border overflow-hidden">
-                    {it.post.imageURL && /* eslint-disable-next-line @next/next/no-img-element */ <img src={it.post.imageURL} alt="" className="w-full max-h-44 object-cover" />}
+                    {(it.post.imagePath || it.post.imageURL) && <SecureImage item={{ kind: "post", wingId: it.post.wingId, id: it.post.id }} className="w-full max-h-44 object-cover" />}
                     <div className="px-3 py-2">
                       <p className="text-[10px] font-bold text-wing-heat">{it.mine ? (he ? "פוסט שלך בפיד" : "Your feed post") : he ? "פוסט בפיד" : "Feed post"}</p>
                       {it.post.text && <p className="text-sm text-wing-ink whitespace-pre-wrap">{it.post.text}</p>}

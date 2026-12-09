@@ -1,3 +1,5 @@
+import { docMediaPath } from "@/lib/server/imageUrl";
+import { signPath } from "@/lib/server/media";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -88,6 +90,15 @@ export async function GET(req: NextRequest) {
         if (day && typeof e.steps === "number") day.steps = Math.max(day.steps ?? 0, e.steps);
       });
 
+      // Meal photos for the dietitian: short-lived signed URLs (access was already
+      // verified above via assertCoachOwnsClient), never permanent token URLs.
+      const signedMeals = new Map<string, string>();
+      await Promise.all(mealsSnap.docs.map(async (d) => {
+        const mp = docMediaPath(d.data(), process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
+        if (mp && mp.startsWith(`meals/${clientId}/`)) {
+          try { signedMeals.set(d.id, (await signPath(mp)).url); } catch { /* no image */ }
+        }
+      }));
       mealsSnap.docs.forEach((d) => {
         const m = d.data();
         const created: Date | undefined = m.createdAt?.toDate?.();
@@ -107,7 +118,7 @@ export async function GET(req: NextRequest) {
           fat: num(a.fat),
           healthScore: typeof a.healthScore === "number" ? a.healthScore : undefined,
           notes: str(m.notes, 300),
-          imageURL: typeof m.imageURL === "string" && m.imageURL.startsWith("https://") ? m.imageURL : undefined,
+          imageURL: signedMeals.get(d.id),
           menuMatch: mm && typeof mm.status === "string" ? { slot: str(mm.slot, 60), status: mm.status, score: num(mm.score), note: str(mm.note, 300) ?? "" } : undefined,
         };
         day.meals.push(meal);

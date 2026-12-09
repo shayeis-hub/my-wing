@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { postAuthed } from "@/lib/utils/postAuthed";
 import { ImagePlus, X, Send } from "lucide-react";
-import { getStorage, ref as storageRef, uploadString, getDownloadURL } from "firebase/storage";
+import { getStorage, ref as storageRef, uploadString } from "firebase/storage";
 import { createWingPost } from "@/lib/firebase/firestore";
 import { useLanguage } from "@/lib/i18n";
 import { Avatar } from "@/components/ui/Avatar";
@@ -44,13 +44,13 @@ export function CreatePostForm({ wingId, userId, userName, userPhotoURL, onPostC
     if (submitting) return;
     setSubmitting(true);
     try {
-      let imageURL: string | undefined;
+      let imagePath: string | undefined;
       if (imageDataUrl) {
         const storage = getStorage();
         const path = `posts/${userId}/${nanoid()}.jpg`;
         const ref = storageRef(storage, path);
         await uploadString(ref, imageDataUrl, "data_url");
-        imageURL = await getDownloadURL(ref);
+        imagePath = path;
       }
 
       const postData: Omit<WingPost, "id" | "createdAt"> = {
@@ -59,7 +59,7 @@ export function CreatePostForm({ wingId, userId, userName, userPhotoURL, onPostC
         userName,
         ...(userPhotoURL ? { userPhotoURL } : {}),
         ...(trimmed ? { text: trimmed } : {}),
-        ...(imageURL ? { imageURL } : {}),
+        ...(imagePath ? { imagePath } : {}),
         reactions: [],
         comments: [],
       };

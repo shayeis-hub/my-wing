@@ -12,7 +12,7 @@ import { MealCamera } from "@/components/meals/MealCamera";
 import { UpgradeModal } from "@/components/subscription/UpgradeModal";
 import { Button } from "@/components/ui/Button";
 import { addMeal, getTodayCheckin, saveCheckin } from "@/lib/firebase/firestore";
-import { getStorage, ref, uploadString, getDownloadURL } from "firebase/storage";
+import { getStorage, ref, uploadString } from "firebase/storage";
 import toast from "react-hot-toast";
 import { UtensilsCrossed, ChevronDown, PenLine, Clock, Lightbulb, Flame, Beef, Wheat, Droplets, Mic, MicOff } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -267,19 +267,19 @@ function MealsPageInner() {
     try {
       // Upload all images, first one is the cover
       const storage = getStorage();
-      const imageURLs: string[] = [];
+      const imagePaths: string[] = [];
       for (const dataUrl of pendingAnalysis.imageDataUrls) {
         if (!dataUrl) continue;
-        const imageRef = ref(storage, `meals/${firebaseUser.uid}/${nanoid()}.jpg`);
-        await uploadString(imageRef, dataUrl, "data_url");
-        imageURLs.push(await getDownloadURL(imageRef));
+        const path = `meals/${firebaseUser.uid}/${nanoid()}.jpg`;
+        await uploadString(ref(storage, path), dataUrl, "data_url");
+        imagePaths.push(path);
       }
 
       const mealId = await addMeal(user.wingId, {
         wingId: user.wingId,
         userId: firebaseUser.uid,
         userName: user.displayName,
-        ...(imageURLs.length > 0 ? { imageURL: imageURLs[0] } : {}),
+        ...(imagePaths.length > 0 ? { imagePath: imagePaths[0] } : {}),
         analysis: pendingAnalysis.analysis,
         mealType,
         mealTime,

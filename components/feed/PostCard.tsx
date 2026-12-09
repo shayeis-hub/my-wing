@@ -1,5 +1,6 @@
 "use client";
 
+import { SecureImage } from "@/components/media/SecureImage";
 import { useState } from "react";
 import { Trash2, Send } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -133,10 +134,9 @@ export function PostCard({ post, wingId, currentUserId, currentUserName, isViewe
       )}
 
       {/* Image */}
-      {post.imageURL && (
+      {(post.imagePath || post.imageURL) && (
         <div className="rounded-[14px] overflow-hidden -mx-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={post.imageURL} alt="post" className="w-full max-h-[480px] object-cover" />
+          <SecureImage item={{ kind: "post", wingId: post.wingId, id: post.id }} alt="post" className="w-full max-h-[480px] object-cover" />
         </div>
       )}
 

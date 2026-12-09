@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { SecureImage } from "@/components/media/SecureImage";
 import { useState, useEffect } from "react";
 import { postAuthed } from "@/lib/utils/postAuthed";
 import { useSearchParams } from "next/navigation";
@@ -142,8 +143,8 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
     if (!description) return;
     setReanalyzing(true);
     try {
-      const body = meal.imageURL
-        ? { imageUrl: meal.imageURL, hint: description, lang, previousAnalysis: meal.analysis }
+      const body = (meal.imagePath || meal.imageURL)
+        ? { imagePath: meal.imagePath, imageUrl: meal.imagePath ? undefined : meal.imageURL, hint: description, lang, previousAnalysis: meal.analysis }
         : { textDescription: description, lang };
       const idToken = await firebaseUser?.getIdToken();
       const res = await fetch("/api/ai/analyze-meal", {
@@ -220,8 +221,8 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
         >
           {/* Image with overlay */}
           <div className="relative w-full" style={{ height: 130 }}>
-            {meal.imageURL ? (
-              <Image src={meal.imageURL} alt={meal.analysis.description} fill className="object-cover" />
+            {(meal.imagePath || meal.imageURL) ? (
+              <SecureImage item={{ kind: "meal", wingId: meal.wingId, id: meal.id }} alt={meal.analysis.description} className="absolute inset-0 w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full" style={{ background: "linear-gradient(135deg, #b5c8a0, #889e75)" }} />
             )}
@@ -321,9 +322,9 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
           className="flex items-center gap-3 bg-wing-surface rounded-[14px] border border-wing-border px-3 py-2.5 cursor-pointer hover:bg-wing-elevated transition-colors"
           onClick={() => setShowModal(true)}
         >
-          {meal.imageURL ? (
+          {(meal.imagePath || meal.imageURL) ? (
             <div className="relative flex-shrink-0 rounded-xl overflow-hidden" style={{ width: 46, height: 46 }}>
-              <Image src={meal.imageURL} alt={meal.analysis.description} fill className="object-cover" />
+              <SecureImage item={{ kind: "meal", wingId: meal.wingId, id: meal.id }} alt={meal.analysis.description} className="absolute inset-0 w-full h-full object-cover" />
             </div>
           ) : (
             <div
@@ -474,9 +475,9 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
             ) : (
               <div className="p-5 space-y-4">
                 {/* Image */}
-                {meal.imageURL && (
+                {(meal.imagePath || meal.imageURL) && (
                   <div className="relative w-full h-52 rounded-2xl overflow-hidden">
-                    <Image src={meal.imageURL} alt={meal.analysis.description} fill className="object-cover" />
+                    <SecureImage item={{ kind: "meal", wingId: meal.wingId, id: meal.id }} alt={meal.analysis.description} className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                 )}
 

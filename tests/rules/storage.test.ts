@@ -1,7 +1,7 @@
 import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
 import { assertFails, assertSucceeds, RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc } from "firebase/firestore";
-import { ref, uploadString, getBytes, list } from "firebase/storage";
+import { ref, uploadString, getBytes, list, getDownloadURL } from "firebase/storage";
 import { makeEnv } from "./helpers";
 
 let env: RulesTestEnvironment;
@@ -23,7 +23,17 @@ beforeEach(async () => {
 const st = (uid: string) => env.authenticatedContext(uid).storage();
 
 describe("S-08 storage", () => {
-  for (const p of ["meals/owner/a.jpg", "posts/owner/a.jpg", "avatars/owner/avatar.jpg"]) {
+  for (const p of ["meals/owner/a.jpg", "posts/owner/a.jpg"]) {
+    it(`get ${p}: denied to everyone (server signs per item)`, async () => {
+      for (const who of ["owner", "mate", "stranger"]) await assertFails(getBytes(ref(st(who), p)));
+      await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), p)));
+    });
+    it(`metadata/downloadURL ${p}: denied (no permanent token URL can be minted)`, async () => {
+      await assertFails(getDownloadURL(ref(st("mate"), p)));
+      await assertFails(getDownloadURL(ref(st("owner"), p)));
+    });
+  }
+  for (const p of ["avatars/owner/avatar.jpg"]) {
     it(`get ${p}: owner and wingmate yes, stranger no, anon no`, async () => {
       await assertSucceeds(getBytes(ref(st("owner"), p)));
       await assertSucceeds(getBytes(ref(st("mate"), p)));
