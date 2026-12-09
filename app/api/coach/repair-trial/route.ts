@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
+import { COACH_FREE_TRIAL_DAYS } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +29,19 @@ export async function POST(req: NextRequest) {
     const corrupted =
       coach.active === false &&
       coach.plan !== "free" &&
-      expiryMs > Date.now(); // leftover free-trial expiry still valid
+      expiryMs > Date.now() && // leftover free-trial expiry still valid
+      // A genuine free trial never runs longer than COACH_FREE_TRIAL_DAYS from
+      // now, was never admin-granted, and is repaired at most once. Anything
+      // else (an admin-granted plan deactivated on purpose, a long expiry) is
+      // NOT repaired, so this route cannot be used to extend or resurrect access.
+      expiryMs <= Date.now() + COACH_FREE_TRIAL_DAYS * 86_400_000 &&
+      !coach.grantedBy &&
+      !coach.trialRepairedAt;
 
     if (!corrupted) return NextResponse.json({ ok: true, repaired: false });
 
     await userRef.update({
-      coach: { plan: "free", maxClients: 1, active: true, expiresAt: coach.expiresAt },
+      coach: { plan: "free", maxClients: 1, active: true, expiresAt: coach.expiresAt, trialRepairedAt: new Date().toISOString() },
       coachCheckout: admin.firestore.FieldValue.delete(),
     });
     return NextResponse.json({ ok: true, repaired: true });

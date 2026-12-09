@@ -92,6 +92,8 @@ export async function GET(req: NextRequest) {
 
       // Meal photos for the dietitian: short-lived signed URLs (access was already
       // verified above via assertCoachOwnsClient), never permanent token URLs.
+      const clientCa = (await db.doc(`users/${clientId}`).get()).data()?.coachAccess;
+      const consentPrivate = clientCa?.consentPrivate === true;
       const signedMeals = new Map<string, string>();
       await Promise.all(mealsSnap.docs.map(async (d) => {
         const mp = docMediaPath(d.data(), process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
@@ -101,6 +103,9 @@ export async function GET(req: NextRequest) {
       }));
       mealsSnap.docs.forEach((d) => {
         const m = d.data();
+        // Items the client marked private stay hidden from the dietitian unless the client
+        // gave explicit professional consent (coachAccess.consentPrivate).
+        if (m.visibility === "private" && !consentPrivate) return;
         const created: Date | undefined = m.createdAt?.toDate?.();
         const date: string | undefined = m.mealDate ?? (created ? israelDate(created) : undefined);
         const day = date ? byDate.get(date) : undefined;

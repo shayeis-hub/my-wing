@@ -5,7 +5,7 @@ vi.mock("@/lib/server/auth", () => ({ getUidFromRequest: async () => S.uid }));
 vi.mock("@/lib/server/limits", () => ({ allowRate: async () => S.rate }));
 vi.mock("@/lib/server/coachMenu", () => ({ coachHasClient: async () => false, deleteClientMenu: async () => {} }));
 vi.mock("@/lib/firebase/admin", () => {
-  const ref = (path: string) => ({ path, id: path.split("/").pop(), get: async () => ({ exists: path in S.docs, data: () => S.docs[path], ref: ref(path) }) });
+  const ref = (path: string): any => ({ path, id: path.split("/").pop(), update: async (d: any) => { S.batchOps.push(["update", path, d]); }, get: async () => ({ exists: path in S.docs, data: () => S.docs[path], ref: ref(path) }) });
   const fs: any = {
     doc: ref, collection: (c: string) => ({ doc: (id: string) => ref(`${c}/${id}`) }),
     batch: () => ({ delete: (r: any) => S.batchOps.push(["delete", r.path]), update: (r: any, d: any) => S.batchOps.push(["update", r.path, d]), commit: async () => {} }),
@@ -61,5 +61,24 @@ describe("book/redeem is rate limited", () => {
     S.uid = "u1"; S.rate = false; process.env.BOOK_REDEMPTION_CODE = "SECRET";
     const { POST } = await import("@/app/api/book/redeem/route");
     expect((await POST(req({ code: "SECRET" }))).status).toBe(429);
+  });
+});
+
+describe("coach/repair-trial cannot extend or resurrect access", () => {
+  const day = 86400000;
+  const setCoach = (c: any) => { S.uid = "c1"; S.docs["users/c1"] = { coach: c }; S.batchOps = []; };
+  const call = async () => (await (await (await import("@/app/api/coach/repair-trial/route")).POST(req({}))).json());
+  it("repairs the genuine corruption signature once", async () => {
+    setCoach({ active: false, plan: "basic", expiresAt: new Date(Date.now() + 10 * day).toISOString() });
+    expect((await call()).repaired).toBe(true);
+  });
+  it("does not touch admin-granted plans, long expiries, expired trials, or a second repair", async () => {
+    for (const c of [
+      { active: false, plan: "basic", grantedBy: "admin-grant", expiresAt: new Date(Date.now() + 10 * day).toISOString() },
+      { active: false, plan: "unlimited", expiresAt: new Date(Date.now() + 300 * day).toISOString() },
+      { active: false, plan: "basic", expiresAt: new Date(Date.now() - day).toISOString() },
+      { active: false, plan: "basic", trialRepairedAt: "x", expiresAt: new Date(Date.now() + 10 * day).toISOString() },
+      { active: true, plan: "free", expiresAt: new Date(Date.now() + 10 * day).toISOString() },
+    ]) { setCoach(c); expect((await call()).repaired).toBe(false); }
   });
 });

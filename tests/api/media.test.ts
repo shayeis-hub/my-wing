@@ -35,9 +35,11 @@ describe("per-item media authorisation", () => {
     db["wings/w1"].memberIds = ["owner"];
     expect((await authorizeMedia("mate", meal("m1"))).ok).toBe(false);
   });
-  it("private item: owner and own coach only, not wing-mates", async () => {
+  it("private item: owner only; coach only with explicit consentPrivate; never wing-mates", async () => {
     expect((await authorizeMedia("mate", meal("m2"))).ok).toBe(false);
     expect((await authorizeMedia("owner", meal("m2"))).ok).toBe(true);
+    expect((await authorizeMedia("coach", meal("m2"))).ok).toBe(false);
+    db["users/owner"].coachAccess.consentPrivate = true;
     expect((await authorizeMedia("coach", meal("m2"))).ok).toBe(true);
   });
   it("coach with active coachAccess: meals yes, posts no; ex-coach no", async () => {

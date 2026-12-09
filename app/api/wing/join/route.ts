@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
       };
       if (isCoach) {
         // Client gets full access while the coach's plan is active
-        userUpdate.coachAccess = { coachId: ownerId, wingId: wingDoc.id, active: true };
+        userUpdate.coachAccess = { coachId: ownerId, wingId: wingDoc.id, active: true, consentAt: new Date().toISOString() };
       }
       if (isBookWing) {
         // Joining gets you into Book Mode immediately regardless of the
@@ -191,7 +191,7 @@ export async function POST(req: NextRequest) {
       await db.collection("users").doc(userId).update({
         wingId: wingRef.id,
         wingIds: admin.firestore.FieldValue.arrayUnion(wingRef.id),
-        coachAccess: { coachId, wingId: wingRef.id, active: true },
+        coachAccess: { coachId, wingId: wingRef.id, active: true, consentAt: new Date().toISOString() },
       });
 
       // Private invites are single-use — deactivate after first join

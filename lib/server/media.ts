@@ -34,7 +34,7 @@ async function userDoc(c: Ctx, uid: string) {
  *  - requester is the owner; or
  *  - the item is not marked private AND requester is currently a member of the
  *    wing the item belongs to; or
- *  - requester is the owner's active dietitian (coachAccess) - meals only.
+ *  - requester is the owner's active dietitian (coachAccess) - meals only; private items only with coachAccess.consentPrivate.
  * Membership is read live, so leaving a wing revokes access immediately for new URLs.
  */
 export async function authorizeMedia(
@@ -60,7 +60,9 @@ export async function authorizeMedia(
   }
   if (ref.kind === "meal") {
     const ca = (await userDoc(c, owner))?.coachAccess;
-    if (ca?.active && ca.coachId === requester) return { ok: true, path };
+    // Professional access is the client's explicit act (joining via the dietitian's invite -> coachAccess).
+    // Items the client marked private additionally need an explicit coachAccess.consentPrivate === true.
+    if (ca?.active && ca.coachId === requester && (!isPrivate || ca.consentPrivate === true)) return { ok: true, path };
   }
   return { ok: false };
 }
