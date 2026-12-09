@@ -1,6 +1,7 @@
 import { safeEqual } from "@/lib/server/secrets";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { claimEvent, completeEvent, releaseEvent } from "@/lib/server/webhookGuard";
 import type { SubscriptionProvider } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ function providerForStore(store: string | undefined): SubscriptionProvider {
 // writing — verify against a real sandbox-fired event during IAP testing
 // before relying on this in production, per the implementation plan's caveat.
 interface RevenueCatEvent {
+  id?: string;
+  event_timestamp_ms?: number;
   type: string;
   app_user_id: string;
   original_app_user_id?: string;
@@ -86,6 +89,14 @@ export async function POST(req: NextRequest) {
     ? new Date(event.expiration_at_ms).toISOString()
     : undefined;
 
+  // Idempotency + ordering (see lib/server/webhookGuard.ts).
+  const claim = await claimEvent(db, "revenuecat", event.id, userRef, event.event_timestamp_ms, event.type);
+  if (claim.result !== "process") {
+    console.log(`RevenueCat webhook ${event.type}: ${claim.result} (event ${event.id}) - skipped`);
+    return NextResponse.json({ ok: true, skipped: claim.result });
+  }
+
+  try {
   switch (event.type) {
     case "INITIAL_PURCHASE":
     case "RENEWAL":
@@ -212,6 +223,11 @@ export async function POST(req: NextRequest) {
 
     default:
       console.log(`Unhandled RevenueCat event: ${event.type}`);
+  }
+  await completeEvent(claim.ledger, userRef, event.event_timestamp_ms);
+  } catch (err) {
+    await releaseEvent(claim.ledger);
+    throw err;
   }
 
   return NextResponse.json({ ok: true });

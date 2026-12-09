@@ -6,10 +6,11 @@ export const dynamic = "force-dynamic";
 // analysis + a slow retry chain can exceed Vercel's default 10s timeout.
 export const maxDuration = 60;
 import { analyzeMealImage, analyzeMealImages, analyzeMealText } from "@/lib/ai/claude";
-import { isGrandfathered, isPremium, type Plan, type AccessGrants } from "@/lib/subscription";
+import { isPremium, type Plan, type AccessGrants } from "@/lib/subscription";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
 import { getLimits, reserveUsage, releaseUsage } from "@/lib/server/limits";
+import { isGrandfatheredServer } from "@/lib/server/entitlements";
 import { ownMealPath } from "@/lib/server/imageUrl";
 import { storageBucket } from "@/lib/server/coachMenu";
 import { getCurrentHabit, type HabitProgressMap } from "@/lib/book/habits";
@@ -110,8 +111,9 @@ export async function POST(req: NextRequest) {
     };
     const plan = sub?.plan ?? "free";
     const today = format(new Date(), "yyyy-MM-dd");
-    const grandfathered = isGrandfathered(userEmail);
-    const premium = isPremium(userEmail, plan, sub, grants);
+    const grandfathered = await isGrandfatheredServer(uid, userEmail);
+    // Email is passed as "" so isPremium never re-derives lifetime access from an unverified address.
+    const premium = grandfathered || isPremium("", plan, sub, grants);
 
     // Reanalyzing a SAVED meal: the client only has the Storage URL, not the
     // original file, so fetch and encode it server-side.
