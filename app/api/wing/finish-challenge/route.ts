@@ -1,3 +1,4 @@
+import { isAdminOf } from "@/lib/server/wingMembership";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -90,6 +91,14 @@ export async function POST(req: NextRequest) {
     if (challenge.status === "finished") {
       return NextResponse.json({ error: "Already finished" }, { status: 409 }); // idempotency guard
     }
+    // Only the owner/an admin may close a challenge early; any member may
+    // close it once its end date has passed (otherwise a member could end it
+    // while behind/ahead and mint trophies for whoever leads at that moment).
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+    const ended = typeof challenge.endDate === "string" && challenge.endDate < today;
+    if (!ended && !isAdminOf(wingData as never, wingData.ownerId, uid)) {
+      return NextResponse.json({ error: "Challenge has not ended yet" }, { status: 403 });
+    }
     const progress = await computeProgressServer(db, wingId, challenge);
 
     const members: { uid: string; [k: string]: unknown }[] = Array.isArray(wingData.members) ? wingData.members : [];
@@ -136,6 +145,6 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("finish-challenge error:", msg);
-    return NextResponse.json({ error: "Failed", detail: msg }, { status: 500 });
+    return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

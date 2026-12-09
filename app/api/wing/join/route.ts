@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAddWingMember, canCoachAddClient, isCoachActive, isPremium, FREE_LIMITS, BOOK_WING_MAX_MEMBERS } from "@/lib/subscription";
@@ -168,7 +169,7 @@ export async function POST(req: NextRequest) {
       // wing model, so visibility is naturally limited to the two of them.
       const coachName: string = coachData.displayName ?? "מאמן/ת";
       const wingRef = db.collection("wings").doc();
-      const inviteToken = Math.random().toString(36).slice(2, 12);
+      const inviteToken = randomBytes(8).toString("base64url");
       await wingRef.set({
         name: displayName ? `${displayName}` : `לקוח/ה`,
         ownerId: coachId,
