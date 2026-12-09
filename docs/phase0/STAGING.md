@@ -24,3 +24,22 @@ A separate Firebase project (id to be chosen, e.g. `<name>-staging`; do not reus
 6. Add the preview domain to Firebase Auth authorized domains (staging project only).
 7. Seed with synthetic users (script to be written when approved); never copy production data.
 8. Keep Vercel Deployment Protection (SSO) ON for previews.
+
+---
+# STATUS: CREATED 2026-12-09
+
+| Item | Value |
+|---|---|
+| Firebase project | `wingpact-staging-9d2` (number 689881140006), web app `1:689881140006:web:0eaeb6222414d691108fe7` |
+| Region | Firestore + Storage `me-west1`; Auth email/password enabled (Google/Apple NOT enabled) |
+| Billing | Blaze via the existing billing account used by my-wing; budget `wingpact-staging-5usd` = 18 ILS (~5 USD) per month, project-filtered, alerts at 50/80/100% to billing admins. Created BEFORE the Storage bucket. |
+| Services deliberately off | AI (ANTHROPIC_API_KEY=disabled), e-mail (no Resend key), RevenueCat webhook (no secret = rejects), Google OAuth, push (VAPID disabled), crons (previews do not run crons) |
+| Rules | `firestore.rules`, `storage.rules`, `firestore.indexes.json` from this branch deployed to staging ONLY (`--project wingpact-staging-9d2`) |
+| Service account | key for `firebase-adminsdk-fbsvc@wingpact-staging-9d2` created; stored only in the scratchpad (not in git) and in the staging deployment env. Rotate/delete when no longer needed. |
+| Vercel | Preview deployments are SSO-protected. Staging deployments are made with explicit overrides: `vercel deploy -b NEXT_PUBLIC_FIREBASE_*=<staging> -b NEXT_PUBLIC_BLOCK_PROD_FIREBASE=1 -e FIREBASE_SERVICE_ACCOUNT=<staging json> -e ANTHROPIC_API_KEY=disabled -e ADMIN_SECRET=<random>`. Overrides exist because the Vercel Preview scope still shares 12 variables with Production (see report). |
+| Test data | users `owner|mate|stranger|coach|exmember@stg.test`, wing `stgwing1`, meals m1/m2 (synthetic). |
+
+## Staging commands
+- Deploy rules: `firebase deploy --only firestore:rules,firestore:indexes,storage --project wingpact-staging-9d2`
+- Local run against staging: set the NEXT_PUBLIC_FIREBASE_* values above + FIREBASE_SERVICE_ACCOUNT (staging key), `npx next dev`.
+- Native shells: `CAP_SERVER_URL=<staging url>/dashboard npx cap sync android|ios` (see NATIVE_STAGING.md).

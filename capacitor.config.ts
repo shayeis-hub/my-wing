@@ -12,9 +12,10 @@ const config: CapacitorConfig = {
   // Start at /dashboard so the AuthGuard routes to /login when not signed in,
   // skipping the public marketing landing page.
   server: {
-    url:             "https://wingpact.app/dashboard",
+    // Staging builds: CAP_SERVER_URL=<staging preview url>/dashboard npx cap sync (never ship such a build).
+    url:             process.env.CAP_SERVER_URL || "https://wingpact.app/dashboard",
     cleartext:       false,
-    allowNavigation: ["wingpact.app", "*.wingpact.app", "accounts.google.com", "*.googleapis.com", "*.paypal.com"],
+    allowNavigation: ["wingpact.app", "*.wingpact.app", ...(process.env.CAP_SERVER_URL ? ["*.vercel.app", "*.firebaseapp.com"] : []), "accounts.google.com", "*.googleapis.com", "*.paypal.com"],
   },
   android: {
     allowMixedContent:   false,
