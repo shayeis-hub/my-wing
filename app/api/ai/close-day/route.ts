@@ -6,9 +6,10 @@ import { generatePersonalDaySummary } from "@/lib/ai/claude";
 import { getCurrentHabit } from "@/lib/book/habits";
 import { getUidFromRequest } from "@/lib/server/auth";
 import { isWingMember } from "@/lib/server/notifyAuth";
-import { getLimits, reserveUsage } from "@/lib/server/limits";
+import { getLimits, reserveUsage, makeRefund } from "@/lib/server/limits";
 
 export async function POST(req: NextRequest) {
+  let refund: (() => Promise<boolean>) | null = null;
   const uid = await getUidFromRequest(req);
   if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
     if (!(await reserveUsage(uid, date, "closeDay", 1, limits.closeDay))) {
       return NextResponse.json({ error: "DAILY_LIMIT" }, { status: 429 });
     }
+    refund = makeRefund(uid, date, "closeDay", 1);
 
     // Fetch today's meals for this user
     const mealsSnap = await admin.firestore()
@@ -114,6 +116,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result);
   } catch (err) {
     console.error("close-day error:", err);
+    // Internal or AI-provider failure: give the reservation back (once, rate-limited).
+    if (refund) await refund();
     const status = (err as { status?: number })?.status;
     if (status === 529 || status === 503) {
       return NextResponse.json({ error: "OVERLOADED" }, { status: 503 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const state: { uid: string | null; wingMember: boolean; reserve: boolean; userDoc: any; sets: any[]; updates: any[] } =
+const state: { uid: string | null; wingMember: boolean; reserve: boolean; userDoc: any; sets: any[]; updates: any[]; refunds?: number; aiFail?: boolean } =
   { uid: "alice", wingMember: true, reserve: true, userDoc: {}, sets: [], updates: [] };
 
 vi.mock("@/lib/server/auth", () => ({ getUidFromRequest: async () => state.uid }));
@@ -8,8 +8,9 @@ vi.mock("@/lib/server/notifyAuth", () => ({ isWingMember: async () => ({ ok: sta
 vi.mock("@/lib/server/limits", () => ({
   getLimits: async () => ({ closeDay: 3, free: {}, premium: {} }),
   reserveUsage: async () => state.reserve,
+  makeRefund: () => async () => { state.refunds = (state.refunds ?? 0) + 1; return true; },
 }));
-vi.mock("@/lib/ai/claude", () => ({ generatePersonalDaySummary: async () => ({ summary: "ok" }) }));
+vi.mock("@/lib/ai/claude", () => ({ generatePersonalDaySummary: async () => { if (state.aiFail) throw new Error("provider down"); return { summary: "ok" }; } }));
 vi.mock("@/lib/book/habits", () => ({ getCurrentHabit: () => undefined }));
 vi.mock("@/lib/firebase/admin", () => {
   const docRef = (path: string) => ({
@@ -72,6 +73,16 @@ describe("S-05 close-day", () => {
     const { POST } = await import("@/app/api/ai/close-day/route");
     expect((await POST(req(body))).status).toBe(403);
     expect(state.updates).toHaveLength(0);
+  });
+  it("AI/provider failure refunds the reservation once; limit/validation errors do not", async () => {
+    const { POST } = await import("@/app/api/ai/close-day/route");
+    state.wingMember = true; state.reserve = true; state.aiFail = true; state.refunds = 0;
+    expect((await POST(req(body))).status).toBe(500);
+    expect(state.refunds).toBe(1);
+    state.reserve = false; state.refunds = 0;
+    expect((await POST(req(body))).status).toBe(429);
+    expect(state.refunds).toBe(0);
+    state.aiFail = false; state.reserve = true;
   });
   it("429 over the daily limit, nothing written", async () => {
     state.reserve = false;
