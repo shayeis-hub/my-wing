@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -17,7 +18,7 @@ async function countCoachClients(db: admin.firestore.Firestore, coachId: string)
 export const dynamic = "force-dynamic";
 
 function shortCode(): string {
-  return Math.random().toString(36).slice(2, 10);
+  return randomBytes(6).toString("base64url").replace(/[^A-Za-z0-9]/g, "x").slice(0, 8).toLowerCase();
 }
 
 /**

@@ -22,7 +22,10 @@ export async function POST(req: NextRequest) {
   try {
     const decoded = await admin.auth().verifyIdToken(match[1].trim());
     uid = decoded.uid;
-    email = (decoded.email ?? "").toLowerCase();
+    // A grant is tied to an e-mail address; only an address the user has
+    // proven they own (Google/Apple always; password accounts after e-mail
+    // verification) may claim it.
+    email = decoded.email_verified === true ? (decoded.email ?? "").toLowerCase() : "";
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

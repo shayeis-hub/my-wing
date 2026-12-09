@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "crypto";
+import { safeEqual } from "@/lib/server/secrets";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import type { SubscriptionProvider } from "@/types";
@@ -41,11 +41,6 @@ async function resolveUserRef(
     if ((await ref.get()).exists) return ref;
   }
   return null;
-}
-
-function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a), y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
 }
 
 export async function POST(req: NextRequest) {

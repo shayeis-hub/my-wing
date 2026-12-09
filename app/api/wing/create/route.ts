@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -7,7 +8,8 @@ export const dynamic = "force-dynamic";
 function nanoid(len: number) {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   let result = "";
-  for (let i = 0; i < len; i++) result += chars[Math.floor(Math.random() * chars.length)];
+  const rnd = randomBytes(len);
+  for (let i = 0; i < len; i++) result += chars[rnd[i] % chars.length];
   return result;
 }
 
@@ -30,7 +32,12 @@ export async function POST(req: NextRequest) {
     getAdminApp();
     const db = admin.firestore();
 
-    const inviteToken = nanoid(10);
+    if (isBookWing) {
+      // Book wings grant Book Mode to joiners: only a Book Mode user may open one.
+      const me = (await db.collection("users").doc(ownerId).get()).data();
+      if (!me?.bookAccess?.active) return NextResponse.json({ error: "Book access required" }, { status: 403 });
+    }
+    const inviteToken = nanoid(16);
     const wingRef = db.collection("wings").doc();
 
     const wingData = {

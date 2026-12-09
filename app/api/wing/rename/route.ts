@@ -20,7 +20,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Not authorized" }, { status: 403 });
     }
 
-    await admin.firestore().collection("wings").doc(wingId).update({ name });
+    const clean = typeof name === "string" ? name.trim().slice(0, 60) : "";
+    if (!clean) return NextResponse.json({ error: "Invalid name" }, { status: 400 });
+    await admin.firestore().collection("wings").doc(wingId).update({ name: clean });
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("Rename wing error:", err);

@@ -23,7 +23,8 @@ export async function POST(req: NextRequest) {
   if (!uid) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const { wingId, photoURL } = await req.json();
+    const { wingId, photoURL: rawPhoto } = await req.json();
+    const photoURL = typeof rawPhoto === "string" && rawPhoto.startsWith("https://") && rawPhoto.length <= 600 ? rawPhoto : undefined;
     if (!wingId) return NextResponse.json({ error: "Missing wingId" }, { status: 400 });
 
     getAdminApp();
@@ -51,7 +52,15 @@ export async function POST(req: NextRequest) {
       // known — only reachable because we already confirmed above that
       // `uid`'s own user doc already lists this wing as its own.
       idx = members.findIndex((m) => m.displayName === userData.displayName && m.uid !== uid);
-      if (idx !== -1) oldUid = members[idx].uid;
+      if (idx !== -1) {
+        // Only adopt a row whose old uid no longer has an account (account
+        // re-created with a new uid). Never let a member take over a LIVE
+        // member's slot by choosing the same display name.
+        const old = members[idx].uid;
+        const oldExists = old ? (await db.collection("users").doc(old).get()).exists : false;
+        if (oldExists || !wingData.memberIds?.includes?.(old)) idx = -1;
+        else oldUid = old;
+      }
     }
     if (idx === -1) return NextResponse.json({ error: "No matching member row" }, { status: 404 });
 
@@ -65,6 +74,6 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("sync-member error:", msg);
-    return NextResponse.json({ error: "Failed", detail: msg }, { status: 500 });
+    return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

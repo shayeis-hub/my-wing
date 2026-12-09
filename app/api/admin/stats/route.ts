@@ -1,3 +1,4 @@
+import { safeEqual } from "@/lib/server/secrets";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { format, subDays } from "date-fns";
@@ -21,7 +22,7 @@ async function safeCount(query: FirebaseFirestore.Query): Promise<number> {
 
 export async function GET(req: NextRequest) {
   const secret = req.headers.get("x-admin-secret");
-  if (!secret || !process.env.ADMIN_SECRET || secret !== process.env.ADMIN_SECRET) {
+  if (!safeEqual(secret, process.env.ADMIN_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

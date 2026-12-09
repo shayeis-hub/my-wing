@@ -1,3 +1,4 @@
+import { hasBearer } from "@/lib/server/secrets";
 import { NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { isCoachActive } from "@/lib/subscription";
@@ -38,7 +39,7 @@ function buildDigest(clients: ClientStatus[]): { title: string; body: string } |
  * fine. ?dryRun=1 returns the composed messages without sending.
  */
 export async function GET(req: Request) {
-  if (req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!hasBearer(req, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";

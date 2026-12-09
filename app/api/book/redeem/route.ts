@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "crypto";
+import { allowRate } from "@/lib/server/limits";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -18,8 +20,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Not configured" }, { status: 500 });
   }
 
+  if (!(await allowRate(`redeem:${uid}`, 10, 3600))) {
+    return NextResponse.json({ error: "Too many attempts" }, { status: 429 });
+  }
   const { code } = (await req.json()) as { code?: string };
-  if (!code || code.trim().toUpperCase() !== expected.trim().toUpperCase()) {
+  const a = Buffer.from((code ?? "").trim().toUpperCase()), b = Buffer.from(expected.trim().toUpperCase());
+  if (!code || a.length !== b.length || !timingSafeEqual(a, b)) {
     return NextResponse.json({ error: "Invalid code" }, { status: 400 });
   }
 

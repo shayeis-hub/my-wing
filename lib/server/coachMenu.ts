@@ -12,7 +12,7 @@ export function storageBucket() {
   return admin.storage().bucket(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET);
 }
 
-/** True if clientId is a member (other than the coach) of any wing the coach owns. */
+/** True if clientId is a member (other than the coach) of a wing the coach owns AND the client's coachAccess names this coach. */
 export async function coachHasClient(coachId: string, clientId: string): Promise<boolean> {
   if (!clientId || clientId === coachId) return false;
   getAdminApp();
@@ -23,7 +23,14 @@ export async function coachHasClient(coachId: string, clientId: string): Promise
     .where("memberIds", "array-contains", clientId)
     .limit(1)
     .get();
-  return !snap.empty;
+  if (snap.empty) return false;
+  // Wing membership alone is not proof of a coaching relationship: the client's
+  // OWN record (written only by the server when they joined via the coach's
+  // invite) must name this coach. COACH_LINK_LEGACY=1 is an emergency switch
+  // back to the old wing-membership-only check.
+  if (process.env.COACH_LINK_LEGACY === "1") return true;
+  const ca = (await admin.firestore().doc(`users/${clientId}`).get()).data()?.coachAccess;
+  return !!ca && ca.coachId === coachId && ca.active !== false;
 }
 
 /** Throws MenuAuthError unless the caller is an active dietitian who owns this client. */

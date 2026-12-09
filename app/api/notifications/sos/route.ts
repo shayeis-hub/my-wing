@@ -1,3 +1,4 @@
+import { withinNotifyQuota } from "@/lib/server/notifyAuth";
 import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,8 @@ export async function POST(req: NextRequest) {
       wingSnap = await admin.firestore().doc(`wings/${wingId}`).get();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return NextResponse.json({ error: `Firestore wings read failed: ${msg}` }, { status: 500 });
+      console.error("sos wings read:", msg);
+      return NextResponse.json({ error: "Failed" }, { status: 500 });
     }
 
     if (!wingSnap.exists) {
@@ -36,6 +38,7 @@ export async function POST(req: NextRequest) {
     if (!allMemberIds.includes(userId)) {
       return NextResponse.json({ error: "Not a member of this wing" }, { status: 403 });
     }
+    if (!(await withinNotifyQuota(userId))) return NextResponse.json({ error: "RATE_LIMITED" }, { status: 429 });
     const memberIds = allMemberIds.filter((id) => id !== userId);
 
     // Sender's real name and gendered wording ("זקוק" / "זקוקה") — looked up
@@ -60,7 +63,8 @@ export async function POST(req: NextRequest) {
         }
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        return NextResponse.json({ error: `Firestore users read failed for ${memberId}: ${msg}` }, { status: 500 });
+        console.error("sos users read:", memberId, msg);
+        return NextResponse.json({ error: "Failed" }, { status: 500 });
       }
     }
 
@@ -94,10 +98,10 @@ export async function POST(req: NextRequest) {
     if (errors.length > 0) {
       console.error("SOS send errors:", errors);
     }
-    return NextResponse.json({ success: true, notified, errors });
+    return NextResponse.json({ success: true, notified });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("SOS notification error:", msg, err);
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ error: "Failed" }, { status: 500 });
   }
 }

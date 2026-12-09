@@ -32,6 +32,11 @@ export async function POST(req: NextRequest) {
     }
 
     const wingData = wingDoc.data()!;
+    // Only an actual client of THIS wing can be removed. Without this a coach
+    // could reset trial/coachAccess/wingId of ANY user by guessing a uid.
+    if (clientId === coachId || !((wingData.memberIds as string[]) ?? []).includes(clientId)) {
+      return NextResponse.json({ error: "Not a client of this wing" }, { status: 403 });
+    }
     const isPrivateWing = wingData.isPrivateCoachWing === true;
     const now = new Date().toISOString();
 

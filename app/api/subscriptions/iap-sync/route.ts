@@ -1,3 +1,4 @@
+import { allowRate } from "@/lib/server/limits";
 import { NextRequest, NextResponse } from "next/server";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { getUidFromRequest } from "@/lib/server/auth";
@@ -42,6 +43,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (!(await allowRate(`iapsync:${uid}`, 30, 3600))) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
   const secretKey = process.env.REVENUECAT_SECRET_API_KEY;
   if (!secretKey) {
     console.error("REVENUECAT_SECRET_API_KEY not set");
