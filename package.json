@@ -9,7 +9,9 @@
     "lint": "next lint",
     "postinstall": "patch-package",
     "test": "vitest run",
-    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-wingpact-test \"vitest run tests/rules\""
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-wingpact-test \"vitest run tests/rules tests/integration\"",
+    "emulators": "firebase emulators:start --only auth,firestore,storage --project demo-wingpact-dev",
+    "test:all": "npm run test:rules && vitest run tests/api"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.36.0",

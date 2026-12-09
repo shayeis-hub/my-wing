@@ -1,6 +1,7 @@
 import * as admin from "firebase-admin";
 
-export const PROD_FIREBASE_PROJECT_ID = "my-wing-46c77";
+import { PROD_FIREBASE_PROJECT_ID } from "@/lib/firebase/targets";
+export { PROD_FIREBASE_PROJECT_ID };
 
 /**
  * Fail closed: a non-production runtime (Vercel Preview/Development, local

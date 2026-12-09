@@ -17,3 +17,15 @@ describe("environment isolation guard", () => {
     expect(() => assertSafeFirebaseTarget("demo-x", { VERCEL_ENV: "preview" } as any)).not.toThrow();
   });
 });
+
+import { assertSafeClientTarget } from "@/lib/firebase/targets";
+describe("client-side isolation guard", () => {
+  it("blocks prod project when the block flag is set (preview/dev)", () => {
+    expect(() => assertSafeClientTarget(P, { NEXT_PUBLIC_BLOCK_PROD_FIREBASE: "1" })).toThrow();
+  });
+  it("production (flag absent) and other projects are unaffected; emulator override allowed", () => {
+    expect(() => assertSafeClientTarget(P, {})).not.toThrow();
+    expect(() => assertSafeClientTarget("wingpact-staging", { NEXT_PUBLIC_BLOCK_PROD_FIREBASE: "1" })).not.toThrow();
+    expect(() => assertSafeClientTarget(P, { NEXT_PUBLIC_BLOCK_PROD_FIREBASE: "1", NEXT_PUBLIC_FIREBASE_USE_EMULATOR: "1" })).not.toThrow();
+  });
+});
