@@ -302,7 +302,6 @@ function MealsPageInner() {
             ...(existing?.mood != null ? { mood: existing.mood } : {}),
             ...(existing?.steps ? { steps: existing.steps } : {}),
             ...(existing?.notes ? { notes: existing.notes } : {}),
-            ...(existing?.weightKg ? { weightKg: existing.weightKg } : {}),
             ...(existing?.eatingWindow ? { eatingWindow: existing.eatingWindow } : {}),
             workout: existing?.workout ?? { done: false },
           });

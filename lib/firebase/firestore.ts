@@ -235,8 +235,12 @@ export async function saveCheckin(
   checkin: Omit<DailyCheckin, "id" | "createdAt">
 ): Promise<void> {
   const id = `${checkin.userId}_${checkin.date}`;
+  // S-13 step 2: weight is personal data and lives in weightLogs only. Never write it
+  // to the wing-readable check-in, whatever the caller passed.
+  const { weightKg: _dropWeight, ...safeCheckin } = checkin as typeof checkin & { weightKg?: number };
+  void _dropWeight;
   await setDoc(doc(db, "wings", wingId, "checkins", id), {
-    ...checkin,
+    ...safeCheckin,
     createdAt: serverTimestamp(),
   });
   // Sync steps to the steps collection so leaderboard stays consistent (best-effort)
@@ -563,6 +567,13 @@ export async function saveWeightLog(
     ...entry,
     createdAt: serverTimestamp(),
   });
+}
+
+/** The signed-in user's own weight for one date (weightLogs only; never the wing check-in). */
+export async function getOwnWeightForDate(wingId: string, userId: string, date: string): Promise<number | null> {
+  const snap = await getDoc(doc(db, "wings", wingId, "weightLogs", `${userId}_${date}`));
+  const w = snap.exists() ? (snap.data() as { weightKg?: number }).weightKg : undefined;
+  return typeof w === "number" ? w : null;
 }
 
 export async function getWeightHistory(

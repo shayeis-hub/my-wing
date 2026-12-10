@@ -57,14 +57,20 @@ export async function getCoachClientStatuses(coachId: string): Promise<{ today: 
 
     for (const wingId of wingIds) {
       const refs = dates.map((d) => db.doc(`wings/${wingId}/checkins/${clientId}_${d}`));
-      const [checkinSnaps, mealsSnap] = await Promise.all([
+      // Weight comes from personal weightLogs (S-13), not from the wing-readable check-in.
+      const wrefs = dates.map((d) => db.doc(`wings/${wingId}/weightLogs/${clientId}_${d}`));
+      const [checkinSnaps, weightSnaps, mealsSnap] = await Promise.all([
         db.getAll(...refs),
+        db.getAll(...wrefs),
         db.collection(`wings/${wingId}/meals`).where("userId", "==", clientId).orderBy("createdAt", "desc").limit(60).get(),
       ]);
       checkinSnaps.forEach((s, i) => {
         if (!s.exists) return;
-        const w = s.data()?.weightKg;
-        checkins.push({ date: dates[i], weightKg: typeof w === "number" ? w : undefined });
+        checkins.push({ date: dates[i] });
+      });
+      weightSnaps.forEach((s, i) => {
+        const w = s.exists ? s.data()?.weightKg : undefined;
+        if (typeof w === "number") checkins.push({ date: dates[i], weightKg: w });
       });
       mealsSnap.docs.forEach((d) => {
         const m = d.data();

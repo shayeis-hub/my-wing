@@ -75,7 +75,6 @@ export async function POST(req: NextRequest) {
         vegetablesServings: c.vegetablesServings,
         steps: c.steps,
         workoutDone: !!(c.workouts?.length ? c.workouts.some((w: { done?: boolean }) => w.done) : c.workout?.done),
-        weightKg: c.weightKg,
         mood: c.mood,
       }));
 
@@ -87,6 +86,10 @@ export async function POST(req: NextRequest) {
       ? getCurrentHabit(userData.habitProgress, lang)
       : undefined;
 
+    // Weight comes from the owner's personal weight log (S-13), not from the wing-readable check-in.
+    const wl = await admin.firestore().doc(`wings/${wingId}/weightLogs/${userId}_${date}`).get();
+    const ownWeightKg = typeof wl.data()?.weightKg === "number" ? (wl.data()!.weightKg as number) : undefined;
+
     const result = await generatePersonalDaySummary({
       userName: checkin.userName,
       dailyCalorieTarget: userProfile?.dailyCalorieTarget ?? 2000,
@@ -96,7 +99,7 @@ export async function POST(req: NextRequest) {
       steps: checkin.steps,
       workout: checkin.workout,
       workouts: checkin.workouts,
-      weightKg: checkin.weightKg,
+      weightKg: ownWeightKg,
       targetWeightKg: userProfile?.targetWeightKg,
       mood: checkin.mood,
       notes: checkin.notes,

@@ -9,7 +9,7 @@ import { g } from "@/lib/utils/gender";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import {
-  saveCheckin, getTodayCheckin, getWingCheckins, getWingSteps, addEncouragement, saveWeightLog, updateUserWeight, getUserTodayMeals, toggleCheckinReaction,
+  saveCheckin, getOwnWeightForDate, getTodayCheckin, getWingCheckins, getWingSteps, addEncouragement, saveWeightLog, updateUserWeight, getUserTodayMeals, toggleCheckinReaction,
 } from "@/lib/firebase/firestore";
 import { Reactions } from "@/components/ui/Reactions";
 import toast from "react-hot-toast";
@@ -114,6 +114,16 @@ function CheckinPageInner() {
   const selectedDate = paramDate ?? today;
   const isRetro = selectedDate !== today;
 
+  // Own weight comes from the personal weight log, never from the wing-readable check-in (S-13).
+  useEffect(() => {
+    if (!user?.wingId || !firebaseUser) return;
+    let alive = true;
+    getOwnWeightForDate(user.wingId, firebaseUser.uid, selectedDate)
+      .then((w) => { if (alive) setWeight(w ? String(imperial ? Math.round(kgToLb(w)) : w) : ""); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [user?.wingId, firebaseUser, selectedDate, imperial]);
+
   useEffect(() => {
     if (!user?.wingId || !firebaseUser) return;
     const uid = firebaseUser.uid;
@@ -131,7 +141,6 @@ function CheckinPageInner() {
         setNotes(c.notes ?? "");
         setSteps(c.steps ? String(c.steps) : stepsFromLeaderboard ? String(stepsFromLeaderboard) : "");
         setWorkouts(c.workouts ?? (c.workout?.done ? [c.workout] : []));
-        setWeight(c.weightKg ? String(imperial ? Math.round(kgToLb(c.weightKg)) : c.weightKg) : "");
         if (c.daySummary) setDaySummary(c.daySummary);
         if (c.eatingWindow) {
           setEwOpen(c.eatingWindow.open);
@@ -196,7 +205,6 @@ function CheckinPageInner() {
         ...(mood !== null ? { mood } : {}),
         ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         ...(stepsNum ? { steps: stepsNum } : {}),
-        ...(weightNum ? { weightKg: weightNum } : {}),
         ...(ewOpen && ewClose ? { eatingWindow: { open: ewOpen, close: ewClose, durationHours: calcEwDuration(ewOpen, ewClose) } } : {}),
         workouts,
         workout: workouts.length > 0 ? { ...workouts[0], done: true } : { done: false },
@@ -243,7 +251,6 @@ function CheckinPageInner() {
         ...(mood !== null ? { mood } : {}),
         ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         ...(stepsNum ? { steps: stepsNum } : {}),
-        ...(weightNum ? { weightKg: weightNum } : {}),
         ...(ewOpen && ewClose ? { eatingWindow: { open: ewOpen, close: ewClose, durationHours: calcEwDuration(ewOpen, ewClose) } } : {}),
         workouts,
         workout: workouts.length > 0 ? { ...workouts[0], done: true } : { done: false },
@@ -869,7 +876,6 @@ function CheckinPageInner() {
                     <span className="flex items-center gap-0.5"><Leaf size={11} />{c.vegetablesServings}</span>
                     {c.steps ? <span className="flex items-center gap-0.5"><Footprints size={11} />{c.steps.toLocaleString()}</span> : null}
                     {(c.workouts?.length || c.workout?.done) ? <Dumbbell size={11} /> : null}
-                    {c.weightKg ? <span className="flex items-center gap-0.5"><Scale size={11} />{imperial ? Math.round(kgToLb(c.weightKg)) : c.weightKg}</span> : null}
                     <span className="w-3 h-3 rounded-full inline-block" style={{ background: moods.find((m) => m.value === c.mood)?.color ?? "#eab308" }} />
                   </div>
                 </div>

@@ -148,7 +148,6 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
       workout: todayCheckin?.workout ?? { done: false },
       ...(todayCheckin?.mood != null ? { mood: todayCheckin.mood } : {}),
       ...(todayCheckin?.steps ? { steps: todayCheckin.steps } : {}),
-      ...(todayCheckin?.weightKg ? { weightKg: todayCheckin.weightKg } : {}),
       ...(todayCheckin?.notes ? { notes: todayCheckin.notes } : {}),
       ...(todayCheckin?.eatingWindow ? { eatingWindow: todayCheckin.eatingWindow } : {}),
       ...updates,
@@ -245,7 +244,7 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
     ...todayMeals.map((m) => m.userId),
   ]).size;
   const latestLoggedWeight = weightLogs.length > 0 ? weightLogs[weightLogs.length - 1].weightKg : undefined;
-  const weightKg = todayCheckin?.weightKg ?? latestLoggedWeight ?? user?.profile?.weightKg ?? 70;
+  const weightKg = latestLoggedWeight ?? user?.profile?.weightKg ?? 70;
   const bmr = user?.profile ? Math.round(calculateBMR({ ...user.profile, weightKg })) : 1800;
   // Baseline is the activity-level-aware target already computed and shown
   // to the user at onboarding (calculateDailyTarget — BMR × activity
@@ -624,7 +623,7 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
           )}
 
           {/* Weight chart */}
-          {(weightLogs.length > 0 || todayCheckin?.weightKg) && (
+          {weightLogs.length > 0 && (
             <div className="bg-wing-surface border border-wing-border rounded-[20px] p-5">
               <div className="flex items-center gap-1.5 mb-3">
                 <Scale size={15} className="text-wing-muted" />

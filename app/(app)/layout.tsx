@@ -60,7 +60,6 @@ function WidgetActions() {
         workout: tc?.workout ?? { done: false },
         ...(tc?.mood != null ? { mood: tc.mood } : {}),
         ...(tc?.steps ? { steps: tc.steps } : {}),
-        ...(tc?.weightKg ? { weightKg: tc.weightKg } : {}),
         ...(tc?.notes ? { notes: tc.notes } : {}),
         ...(tc?.eatingWindow ? { eatingWindow: tc.eatingWindow } : {}),
       };
