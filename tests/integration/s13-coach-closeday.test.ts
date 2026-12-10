@@ -64,6 +64,14 @@ describe("S-13 step 2: coach views and close-day (emulator, synthetic)", () => {
     expect((await status(get("/api/coach/status"))).status).toBe(403);
     state.uid = null; expect((await status(get("/api/coach/status"))).status).toBe(401);
   });
+  it("B-7: revoked coachAccess removes the client from the status list immediately", async () => {
+    await db.doc("users/cl1").update({ "coachAccess.active": false });
+    const j: any = await (await status(get("/api/coach/status"))).json();
+    expect(JSON.stringify(j)).not.toContain("80.5");
+    expect(j.clients.length).toBe(0);
+    await db.doc("users/cl1").update({ "coachAccess.active": true, "coachAccess.coachId": "someoneelse" });
+    expect((await (await status(get("/api/coach/status"))).json() as any).clients.length).toBe(0);
+  });
   it("close-day (mock AI): uses the owner's weight log and writes no weightKg", async () => {
     state.uid = "cl1";
     const body = { wingId: "w1", date: today, checkin: { userName: "Client1", waterGlasses: 1, weightKg: 99 }, lang: "he" };

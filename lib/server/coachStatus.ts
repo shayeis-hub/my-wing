@@ -35,13 +35,25 @@ export async function getCoachClientStatuses(coachId: string): Promise<{ today: 
     }
   }
 
-  const clientIds = [...clientWings.keys()];
-  if (clientIds.length === 0) {
+  const candidateIds = [...clientWings.keys()];
+  if (candidateIds.length === 0) {
     return { today, clients: [] as ClientStatus[] };
   }
 
-  const userSnaps = clientIds.length ? await db.getAll(...clientIds.map((id) => db.doc(`users/${id}`))) : [];
+  const userSnaps = await db.getAll(...candidateIds.map((id) => db.doc(`users/${id}`)));
   const userDocs = new Map(userSnaps.map((s) => [s.id, s.data() ?? {}]));
+
+  // Wing membership alone is not a coaching relationship (same rule as coachHasClient):
+  // the client's own coachAccess must name this coach and be active, so revocation hides
+  // the client from the status list immediately. COACH_LINK_LEGACY=1 is the emergency switch.
+  const clientIds = candidateIds.filter((id) => {
+    if (process.env.COACH_LINK_LEGACY === "1") return true;
+    const ca = (userDocs.get(id) as { coachAccess?: { coachId?: string; active?: boolean } }).coachAccess;
+    return !!ca && ca.coachId === coachId && ca.active !== false;
+  });
+  if (clientIds.length === 0) {
+    return { today, clients: [] as ClientStatus[] };
+  }
 
   // When the dietitian last opened each client's chat (set by markChatRead).
   const readSnap = await db.collection(`users/${coachId}/chatReads`).get();
