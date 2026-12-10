@@ -20,5 +20,5 @@ Assumptions: wings of 30 (a 20-member wing is cheaper), a subscriber opens the f
 20-member wing, 1000 subscribers, 100% sharing, 10 views/day: 72,300,000 reads/month = $21.69 @0.03.
 
 Reading: the cost per view depends on wing size and the share rate, not on the total number of subscribers; subscribers only multiply the number of views. Worst realistic case (1000 subscribers, everyone shares, 10 views/day) is within tens of dollars per month; the free tier (50k reads/day) covers about 140 views/day of a full 30-member wing.
-Levers before real load: (1) 30-60 second server cache of the feed per wing (the same feed is requested by every member), which cuts reads by roughly the number of members opening it within the window; (2) MEALS_PER_MEMBER=5 (already); (3) denormalised counters if a wing exceeds 30 members.
-Verification step still required: measure real billed reads on staging after a day of synthetic traffic from the Firebase usage dashboard.
+Levers (NOT implemented, by decision 2026-12-10): no feed cache for now, because consent revocation must take effect immediately. Allowed levers that keep immediacy: MEALS_PER_MEMBER=5 (already) and a smaller default page. A cache would need an invalidate-on-revoke design and an explicit decision.
+Verification step still required: measure real billed reads on staging (Firebase usage dashboard) after synthetic traffic; to be done in staging with synthetic data later.
