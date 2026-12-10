@@ -42,7 +42,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       const prefs = (await db.doc(`users/${m}/clubPrefs/main`).get()).data()?.sharing ?? {};
       const key = memberKey(id, m);
       const author = m === uid || prefs.shareName === true ? names.get(m) || null : null;
-      const jobs: Promise<void>[] = [];
+      const jobs: Promise<unknown>[] = [];
       if (prefs.shareMeals === true || m === uid) {
         jobs.push(personal(m, COLL.meals).orderBy("occurredAt", "desc").limit(MEALS_PER_MEMBER).get().then((snap) => {
           return Promise.all(snap.docs.map(async (d) => {
