@@ -15,6 +15,7 @@ import { NextRequest } from "next/server";
 import { GET as clientData } from "@/app/api/coach/client-data/route";
 import { GET as status } from "@/app/api/coach/status/route";
 import { POST as closeDay } from "@/app/api/ai/close-day/route";
+import { getCoachClientStatuses } from "@/lib/server/coachStatus";
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
 const yday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(Date.now() - 86400000));
@@ -83,4 +84,32 @@ describe("S-13 step 2: coach views and close-day (emulator, synthetic)", () => {
     const doc = (await db.doc(`wings/w1/checkins/cl1_${today}`).get()).data()!;
     expect(doc.daySummary?.summary).toBe("MOCK");
   });
+
+  const states: [string, any, boolean, boolean][] = [
+    // [label, coachAccess, legacy, expectedVisible]
+    ["valid", { coachId: "coach", active: true }, false, true],
+    ["valid + legacy", { coachId: "coach", active: true }, true, true],
+    ["revoked", { coachId: "coach", active: false }, false, false],
+    ["revoked + legacy", { coachId: "coach", active: false }, true, false],
+    ["other coach", { coachId: "other", active: true }, false, false],
+    ["other coach + legacy", { coachId: "other", active: true }, true, false],
+    ["corrupt", { coachId: 7, active: "x" }, false, false],
+    ["corrupt + legacy", { coachId: 7, active: "x" }, true, false],
+    ["missing", null, false, false],
+    ["missing + legacy", null, true, true],
+  ];
+  for (const [label, ca, legacy, visible] of states) {
+    it(`link matrix [${label}]: status list, daily-push digest source and client-data agree (visible=${visible})`, async () => {
+      if (ca === null) await db.doc("users/cl1").update({ coachAccess: realAdmin.firestore.FieldValue.delete() });
+      else await db.doc("users/cl1").update({ coachAccess: ca });
+      if (legacy) process.env.COACH_LINK_LEGACY = "1"; else delete process.env.COACH_LINK_LEGACY;
+      try {
+        const st: any = await (await status(get("/api/coach/status"))).json();
+        expect(st.clients.length === 1, "status list").toBe(visible);
+        const digestSrc = await getCoachClientStatuses("coach"); // same function the daily push cron uses
+        expect(digestSrc.clients.length === 1, "daily push digest").toBe(visible);
+        expect((await clientData(get("/api/coach/client-data?clientId=cl1&days=7"))).status === 200, "client-data").toBe(visible);
+      } finally { delete process.env.COACH_LINK_LEGACY; }
+    });
+  }
 });

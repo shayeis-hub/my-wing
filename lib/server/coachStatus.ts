@@ -1,4 +1,5 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { coachAccessAuthorizes, coachLinkLegacy } from "@/lib/server/coachLink";
 import { knownGender } from "@/lib/utils/gender";
 import { computeStatus, shiftDate, LOOKBACK_DAYS, type ClientStatus } from "@/lib/coach/status";
 
@@ -46,11 +47,8 @@ export async function getCoachClientStatuses(coachId: string): Promise<{ today: 
   // Wing membership alone is not a coaching relationship (same rule as coachHasClient):
   // the client's own coachAccess must name this coach and be active, so revocation hides
   // the client from the status list immediately. COACH_LINK_LEGACY=1 is the emergency switch.
-  const clientIds = candidateIds.filter((id) => {
-    if (process.env.COACH_LINK_LEGACY === "1") return true;
-    const ca = (userDocs.get(id) as { coachAccess?: { coachId?: string; active?: boolean } }).coachAccess;
-    return !!ca && ca.coachId === coachId && ca.active !== false;
-  });
+  const legacy = coachLinkLegacy();
+  const clientIds = candidateIds.filter((id) => coachAccessAuthorizes((userDocs.get(id) as { coachAccess?: unknown }).coachAccess, coachId, legacy));
   if (clientIds.length === 0) {
     return { today, clients: [] as ClientStatus[] };
   }

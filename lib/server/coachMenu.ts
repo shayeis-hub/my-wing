@@ -1,5 +1,6 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { isCoachActive } from "@/lib/subscription";
+import { coachAccessAuthorizes, coachLinkLegacy } from "@/lib/server/coachLink";
 
 export class MenuAuthError extends Error {
   constructor(public status: number, message: string) {
@@ -28,9 +29,8 @@ export async function coachHasClient(coachId: string, clientId: string): Promise
   // OWN record (written only by the server when they joined via the coach's
   // invite) must name this coach. COACH_LINK_LEGACY=1 is an emergency switch
   // back to the old wing-membership-only check.
-  if (process.env.COACH_LINK_LEGACY === "1") return true;
   const ca = (await admin.firestore().doc(`users/${clientId}`).get()).data()?.coachAccess;
-  return !!ca && ca.coachId === coachId && ca.active !== false;
+  return coachAccessAuthorizes(ca, coachId, coachLinkLegacy());
 }
 
 /** Throws MenuAuthError unless the caller is an active dietitian who owns this client. */
