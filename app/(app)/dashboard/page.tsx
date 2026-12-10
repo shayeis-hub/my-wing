@@ -22,7 +22,7 @@ import { isNativeApp, readTodayStepsFromHealth } from "@/lib/fitness/healthConne
 import { pushWidgetData } from "@/lib/widget/native";
 import { registerNativePush } from "@/lib/push/native";
 import { useRouter } from "next/navigation";
-import { subscribeTodayCheckin, getWeightHistory, saveCheckin, getGroupEnergy, saveSteps, getWingCheckins, type GroupEnergy } from "@/lib/firebase/firestore";
+import { subscribeTodayCheckin, getOwnWeightHistory, saveCheckin, getGroupEnergy, saveSteps, getWingCheckins, type GroupEnergy } from "@/lib/firebase/firestore";
 import { calculateBMR } from "@/lib/utils/calculator";
 import { stepsFromWorkouts } from "@/lib/fitness/workout";
 import type { DailyCheckin, WeightLog } from "@/types";
@@ -76,8 +76,8 @@ export default function DashboardPage() {
     if (!user?.wingId || !firebaseUser) return;
     const today = format(new Date(), "yyyy-MM-dd");
     // Real-time listener so widget/checkin-page updates reflect immediately
-    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, setTodayCheckin);
-    getWeightHistory(user.wingId, firebaseUser.uid).then(setWeightLogs);
+    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, setTodayCheckin, () => setTodayCheckin(null));
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
     getWingSteps(user.wingId, today).then(setWingSteps);
     getWingCheckins(user.wingId, today).then(setWingCheckinsToday);
     getUserCheckinDates(user.wingId, firebaseUser.uid).then((dates) => setStreak(calcStreak(dates)));

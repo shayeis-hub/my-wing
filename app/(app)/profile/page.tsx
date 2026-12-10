@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { updateUserPhotoURL, signOut } from "@/lib/firebase/auth";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { updateUserStepsGoal, getWeightHistory, updateActiveWing, getWingsByIds } from "@/lib/firebase/firestore";
+import { updateUserStepsGoal, getOwnWeightHistory, updateActiveWing, getWingsByIds } from "@/lib/firebase/firestore";
 import { compressImageToBlob } from "@/lib/utils/imageCompress";
 import { calculateBMI, getBMICategory, calculateBMR, calculateTDEE } from "@/lib/utils/calculator";
 import { formatHeight, formatWeight, usesImperial } from "@/lib/utils/units";
@@ -46,7 +46,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!user?.wingId || !firebaseUser) return;
-    getWeightHistory(user.wingId, firebaseUser.uid).then(setWeightLogs);
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
   }, [user?.wingId, firebaseUser]);
 
   useEffect(() => {

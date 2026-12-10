@@ -18,6 +18,7 @@ import {
   onSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
+import { mergeWeightLogs } from "@/lib/utils/weightHistory";
 import { db, auth } from "./config";
 import type {
   Wing,
@@ -150,13 +151,27 @@ export async function getWing(wingId: string): Promise<Wing | null> {
   return snap.exists() ? { ...(snap.data() as Omit<Wing, "id">), id: snap.id } : null;
 }
 
+/**
+ * B-1: a listener on a wing the user just left (or switched away from) gets permission-denied
+ * before React's effect cleanup unsubscribes it. That is expected, not an app error: swallow it
+ * (and tell the caller) instead of surfacing an uncaught Firestore error.
+ */
+export function listenerError(label: string, onError?: (e: unknown) => void) {
+  return (e: unknown) => {
+    const code = (e as { code?: string } | null)?.code;
+    if (code !== "permission-denied") console.warn(`[firestore] ${label} listener error`, e);
+    onError?.(e);
+  };
+}
+
 export function subscribeToWing(
   wingId: string,
-  cb: (wing: Wing) => void
+  cb: (wing: Wing) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   return onSnapshot(doc(db, "wings", wingId), (snap) => {
     if (snap.exists()) cb(normalizeWing(snap.data() as Record<string, unknown>, snap.id));
-  });
+  }, listenerError("wing", onError));
 }
 
 // ── Meals ─────────────────────────────────────────────────────────────────────
@@ -216,7 +231,8 @@ export async function getWingMeals(wingId: string, limitN = 20): Promise<Meal[]>
 
 export function subscribeToMeals(
   wingId: string,
-  cb: (meals: Meal[]) => void
+  cb: (meals: Meal[]) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   const q = query(
     collection(db, "wings", wingId, "meals"),
@@ -225,7 +241,7 @@ export function subscribeToMeals(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ ...(d.data() as Omit<Meal, "id">), id: d.id })));
-  });
+  }, listenerError("meals", onError));
 }
 
 // ── Check-ins ─────────────────────────────────────────────────────────────────
@@ -276,12 +292,13 @@ export function subscribeTodayCheckin(
   wingId: string,
   userId: string,
   date: string,
-  cb: (checkin: DailyCheckin | null) => void
+  cb: (checkin: DailyCheckin | null) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   const id = `${userId}_${date}`;
   return onSnapshot(doc(db, "wings", wingId, "checkins", id), (snap) => {
     cb(snap.exists() ? { ...(snap.data() as Omit<DailyCheckin, "id">), id: snap.id } : null);
-  });
+  }, listenerError("checkin", onError));
 }
 
 export async function getWingCheckins(
@@ -574,6 +591,19 @@ export async function getOwnWeightForDate(wingId: string, userId: string, date: 
   const snap = await getDoc(doc(db, "wings", wingId, "weightLogs", `${userId}_${date}`));
   const w = snap.exists() ? (snap.data() as { weightKg?: number }).weightKg : undefined;
   return typeof w === "number" ? w : null;
+}
+
+/**
+ * B-2: the user's OWN weight history across every wing they have ever been in (users/{uid}.wingId +
+ * wingIds), so history never depends on the current wing or on switching/leaving. Allowed by the
+ * owner-only rule (resource.userId == uid), which does not require membership. One entry per date;
+ * if the same date exists in several wings the most recently written one wins.
+ * Interim client-side bridge until the personal store (users/{uid}/trackWeights via /api/v1) replaces it.
+ */
+export async function getOwnWeightHistory(wingIds: (string | undefined)[], userId: string): Promise<WeightLog[]> {
+  const ids = [...new Set(wingIds.filter((x): x is string => !!x))];
+  const lists = await Promise.all(ids.map((w) => getWeightHistory(w, userId).catch(() => [] as WeightLog[])));
+  return mergeWeightLogs(lists.flat());
 }
 
 export async function getWeightHistory(

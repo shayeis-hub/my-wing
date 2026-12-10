@@ -18,7 +18,7 @@ export function useMeals(wingId: string | null | undefined) {
     const unsub = subscribeToMeals(wingId, (m) => {
       setMeals(m);
       setLoading(false);
-    });
+    }, () => { setMeals([]); setLoading(false); });
     return unsub;
   }, [wingId]);
 

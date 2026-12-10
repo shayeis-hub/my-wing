@@ -18,7 +18,7 @@ export function useWing(wingId: string | null | undefined) {
     const unsub = subscribeToWing(wingId, (w) => {
       setWing(w);
       setLoading(false);
-    });
+    }, () => { setWing(null); setLoading(false); });
     return unsub;
   }, [wingId]);
 

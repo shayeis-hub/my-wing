@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/lib/i18n";
 import { Card } from "@/components/ui/Card";
-import { getWeightHistory } from "@/lib/firebase/firestore";
+import { getOwnWeightHistory } from "@/lib/firebase/firestore";
 import { WeightChart } from "@/components/dashboard/WeightChart";
 import { WeightLogTable } from "@/components/dashboard/WeightLogTable";
 import { TrendingDown } from "lucide-react";
@@ -17,7 +17,7 @@ export default function WeightPage() {
 
   useEffect(() => {
     if (!user?.wingId || !firebaseUser) return;
-    getWeightHistory(user.wingId, firebaseUser.uid).then(setWeightLogs);
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
   }, [user?.wingId, firebaseUser]);
 
   return (

@@ -153,3 +153,16 @@ describe("S-13 step 2 compatibility: a stale tab that still writes weightKg to i
     expect(snap.data()?.waterGlasses).toBe(2);
   });
 });
+
+describe("B-2: own weight history survives leaving a wing (owner-only read needs no membership)", () => {
+  it("a former member can still query their own entries; nobody else can", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "wings/wOld"), { ownerId: "owner", memberIds: ["owner"] });
+      await setDoc(doc(db, "wings/wOld/weightLogs/alice_2026-12-01"), { userId: "alice", date: "2026-12-01", weightKg: 80 });
+    });
+    const own = await assertSucceeds(getDocs(query(collection(as("alice"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
+    expect(own.size).toBe(1);
+    await assertFails(getDocs(query(collection(as("bob"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
+  });
+});
