@@ -58,6 +58,8 @@ describe("AUTH-02 CORS is an exact allowlist", () => {
     expect(ok.headers.get("access-control-allow-credentials")).toBeNull();
     const pre = await OPTIONS(mk("OPTIONS", undefined, { origin: ORIGIN }));
     expect(pre.status).toBe(204);
+    // every method the API serves must be allowed, or the browser blocks the call after a successful preflight
+    expect(pre.headers.get("access-control-allow-methods")).toBe("GET, PATCH, POST, DELETE, OPTIONS");
   });
   it("gives no CORS headers to other origins and refuses their preflight", async () => {
     const { GET, OPTIONS } = await import("@/app/api/v1/me/route");
