@@ -6,6 +6,7 @@ import { effectiveSteps, memberKey, projectMeal } from "@/lib/server/v1/tracking
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
 const MAX_MEMBERS = 30;
+const MEALS_PER_MEMBER = 5;
 
 /**
  * Group view, computed at READ time from each CURRENT member's personal data:
@@ -31,22 +32,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const meals: Record<string, unknown>[] = [];
     const progress: Record<string, unknown>[] = [];
 
-    for (const m of memberIds.slice(0, MAX_MEMBERS)) {
+    // Members are read in parallel (latency ~ one member, not N). Reads per member: 1 prefs, then only if they consent:
+    // <= MEALS_PER_MEMBER meals, their check-ins of the last 7 days and today's steps.
+    await Promise.all(memberIds.slice(0, MAX_MEMBERS).map(async (m) => {
       const prefs = (await db.doc(`users/${m}/clubPrefs/main`).get()).data()?.sharing ?? {};
       const key = memberKey(id, m);
       const author = m === uid || prefs.shareName === true ? names.get(m) || null : null;
+      const jobs: Promise<void>[] = [];
       if (prefs.shareMeals === true || m === uid) {
-        const snap = await personal(m, COLL.meals).orderBy("occurredAt", "desc").limit(10).get();
-        for (const d of snap.docs) meals.push({ memberKey: key, mine: m === uid, author, occurredAt: d.get("occurredAt"), ...projectMeal(d.data()) });
+        jobs.push(personal(m, COLL.meals).orderBy("occurredAt", "desc").limit(MEALS_PER_MEMBER).get().then((snap) => {
+          for (const d of snap.docs) meals.push({ memberKey: key, mine: m === uid, author, occurredAt: d.get("occurredAt"), ...projectMeal(d.data()) });
+        }));
       }
       if (prefs.shareProgress === true || m === uid) {
-        const ci = await personal(m, COLL.checkins).where("localDate", ">=", week).get();
-        const act = await personal(m, COLL.activity).where("localDate", "==", today).get();
-        const by: Record<string, number> = {};
-        act.docs.forEach((d) => { by[d.get("source")] = d.get("steps"); });
-        progress.push({ memberKey: key, mine: m === uid, author, checkinDaysLast7: ci.size, stepsToday: effectiveSteps(by)?.steps ?? null });
+        jobs.push(Promise.all([personal(m, COLL.checkins).where("localDate", ">=", week).get(), personal(m, COLL.activity).where("localDate", "==", today).get()]).then(([ci, act]) => {
+          const by: Record<string, number> = {};
+          act.docs.forEach((d) => { by[d.get("source")] = d.get("steps"); });
+          progress.push({ memberKey: key, mine: m === uid, author, checkinDaysLast7: ci.size, stepsToday: effectiveSteps(by)?.steps ?? null });
+        }));
       }
-    }
+      await Promise.all(jobs);
+    }));
     meals.sort((a, b) => String(b.occurredAt).localeCompare(String(a.occurredAt)));
     return json(req, 200, { meals: meals.slice(0, 50), progress, requestId }, requestId);
   });

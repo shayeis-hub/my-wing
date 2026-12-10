@@ -1,10 +1,11 @@
 /** Minimal in-memory Firestore used by tracking tests (supports what the v1 routes use). */
 export function makeFs() {
   const data = new Map<string, any>();
+  const stats = { reads: 0 };
   const idOf = (p: string) => p.split("/").pop()!;
   const docRef = (path: string): any => ({
     path, id: idOf(path),
-    get: async () => snap(path),
+    get: async () => { stats.reads += 1; return snap(path); },
     set: async (d: any) => { data.set(path, structuredClone(d)); },
     delete: async () => { data.delete(path); },
   });
@@ -26,6 +27,7 @@ export function makeFs() {
         if (state.after) docs = docs.filter((x) => { for (let i = 0; i < state.order.length; i++) { const [f, dir] = state.order[i]; const c = String(val(x, f)).localeCompare(String(state.after![i])); if (c) return dir === "desc" ? c < 0 : c > 0; } return false; });
         if (state.lim) docs = docs.slice(0, state.lim);
         const s = docs.map((x) => snap(x.k));
+        stats.reads += Math.max(1, s.length);
         return { docs: s, size: s.length, empty: !s.length };
       },
     };
@@ -37,5 +39,5 @@ export function makeFs() {
   });
   firestore.FieldPath = { documentId: () => ({ __docId: true }) };
   firestore.FieldValue = { serverTimestamp: () => "TS", delete: () => "DEL" };
-  return { data, firestore };
+  return { data, firestore, stats };
 }
