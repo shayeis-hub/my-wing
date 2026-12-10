@@ -20,6 +20,8 @@ import {
 } from "firebase/firestore";
 import type { OwnWeightHistory } from "@/lib/utils/weightHistory";
 import { mergeWeightLogs } from "@/lib/utils/weightHistory";
+import { CLIENT_BUILD } from "@/lib/clientBuild";
+import { clearDraft, clearDraftIf, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
 import type {
   Wing,
@@ -256,10 +258,13 @@ export async function saveCheckin(
   // to the wing-readable check-in, whatever the caller passed.
   const { weightKg: _dropWeight, ...safeCheckin } = checkin as typeof checkin & { weightKg?: number };
   void _dropWeight;
-  await setDoc(doc(db, "wings", wingId, "checkins", id), {
-    ...safeCheckin,
-    createdAt: serverTimestamp(),
-  });
+  const payload = { ...safeCheckin, clientBuild: CLIENT_BUILD };
+  // Write-ahead: the draft is stored BEFORE the write, so a write that stays pending (offline) and
+  // is lost when the tab closes is still recovered by flushPendingCheckins on the next load.
+  // It is cleared only by the save that wrote it, and only after the server acknowledged it.
+  const at = typeof window !== "undefined" ? stashDraft(window.localStorage, wingId, id, payload) : 0;
+  await setDoc(doc(db, "wings", wingId, "checkins", id), { ...payload, createdAt: serverTimestamp() });
+  if (typeof window !== "undefined") clearDraftIf(window.localStorage, id, at);
   // Sync steps to the steps collection so leaderboard stays consistent (best-effort)
   if (checkin.steps) {
     try {
@@ -275,6 +280,26 @@ export async function saveCheckin(
       // non-critical — checkin was saved, leaderboard sync failed silently
     }
   }
+}
+
+/** Retries check-ins whose save failed earlier (offline/interrupted). Safe to call repeatedly. */
+export async function flushPendingCheckins(uid: string): Promise<number> {
+  if (typeof window === "undefined" || !uid) return 0;
+  let sent = 0;
+  for (const id of pendingDraftIds(window.localStorage)) {
+    const d = readDraft(window.localStorage, id);
+    if (!d) { clearDraft(window.localStorage, id); continue; }
+    try {
+      const cur = await getDoc(doc(db, "wings", d.wingId, "checkins", id));
+      const c = cur.exists() ? (cur.data() as { createdAt?: { toMillis?: () => number } }).createdAt : undefined;
+      const act = draftAction(d, uid, cur.exists() ? (c?.toMillis ? c.toMillis() : 0) : null);
+      if (act === "skip-other-user") continue; // stays on the device, never sent or shown to this user
+      if (act === "drop-server-newer") { clearDraft(window.localStorage, id); continue; }
+      await saveCheckin(d.wingId, d.checkin as Omit<DailyCheckin, "id" | "createdAt">);
+      sent++;
+    } catch { /* stays stashed for the next attempt */ }
+  }
+  return sent;
 }
 
 export async function getTodayCheckin(
