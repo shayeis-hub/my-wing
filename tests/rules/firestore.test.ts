@@ -1,6 +1,6 @@
 import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
 import { assertFails, assertSucceeds, RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, getDocs, query, where, orderBy, collection, collectionGroup, serverTimestamp, updateDoc, deleteDoc } from "firebase/firestore";
 import { makeEnv, signupDoc } from "./helpers";
 
 let env: RulesTestEnvironment;
@@ -85,5 +85,61 @@ describe("config/limits is not client accessible", () => {
   it("denies read and write", async () => {
     await assertFails(getDoc(doc(as("alice"), "config/limits")));
     await assertFails(setDoc(doc(as("alice"), "config/limits"), { free: { mealPhotos: 999 } }));
+  });
+});
+
+describe("S-13 step 1: weight logs are private (direct Firebase SDK access)", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "wings/w1/weightLogs/alice_2026-12-01"), { userId: "alice", userName: "A", date: "2026-12-01", weightKg: 71.2 });
+      await setDoc(doc(db, "wings/w1/weightLogs/alice_2026-12-02"), { userId: "alice", userName: "A", date: "2026-12-02", weightKg: 71.0 });
+      await setDoc(doc(db, "wings/w1/weightLogs/owner_2026-12-01"), { userId: "owner", userName: "O", date: "2026-12-01", weightKg: 90 });
+      await setDoc(doc(db, "wings/w1/checkins/alice_2026-12-01"), { userId: "alice", date: "2026-12-01", mood: 4 });
+    });
+  });
+  const logs = (uid: string, wing = "w1") => collection(as(uid), `wings/${wing}/weightLogs`);
+
+  it("the owner can read their own entries, by id and with the app's own query", async () => {
+    await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-01")));
+    const r = await assertSucceeds(getDocs(query(logs("alice"), where("userId", "==", "alice"), orderBy("date", "asc"))));
+    if (r.size !== 2) throw new Error("expected 2 own logs, got " + r.size);
+  });
+  it("a wing-mate cannot read another member's entry, list the collection, filter by that member, or use a collection-group query", async () => {
+    await assertFails(getDoc(doc(as("owner"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertFails(getDocs(logs("owner")));
+    await assertFails(getDocs(query(logs("owner"), where("userId", "==", "alice"))));
+    await assertFails(getDocs(query(collectionGroup(as("owner"), "weightLogs"))));
+  });
+  it("strangers (not in the wing) cannot read either", async () => {
+    await assertFails(getDoc(doc(as("evil"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertFails(getDocs(query(logs("evil"), where("userId", "==", "alice"))));
+  });
+  it("a member who LEFT the wing keeps access to their own history, and nobody gains access to it", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "wings/w1"), { ownerId: "owner", memberIds: ["owner"], name: "W" }); });
+    await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertSucceeds(getDocs(query(logs("alice"), where("userId", "==", "alice"))));
+    await assertFails(getDoc(doc(as("owner"), "wings/w1/weightLogs/alice_2026-12-01")));
+  });
+  it("a member who SWITCHED wings: old history stays readable by them, not by the old wing; the new wing sees nothing", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "wings/w1"), { ownerId: "owner", memberIds: ["owner"], name: "W1" });
+      await setDoc(doc(db, "wings/w2"), { ownerId: "carol", memberIds: ["carol", "alice"], name: "W2" });
+    });
+    await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertFails(getDoc(doc(as("owner"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertFails(getDoc(doc(as("carol"), "wings/w1/weightLogs/alice_2026-12-01")));
+    await assertFails(getDocs(logs("carol", "w2")));
+  });
+  it("legitimate writes still work: log own weight, update it, delete it; cannot write as someone else", async () => {
+    await assertSucceeds(setDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-03"), { userId: "alice", userName: "A", date: "2026-12-03", weightKg: 70.5 }));
+    await assertSucceeds(updateDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-03"), { weightKg: 70.4 }));
+    await assertSucceeds(deleteDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-03")));
+    await assertFails(setDoc(doc(as("alice"), "wings/w1/weightLogs/x"), { userId: "owner", date: "2026-12-03", weightKg: 1 }));
+  });
+  it("UNCHANGED by step 1 (so existing screens keep working): wing-mates still read check-ins, own check-in readable", async () => {
+    await assertSucceeds(getDoc(doc(as("owner"), "wings/w1/checkins/alice_2026-12-01")));
+    await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-01")));
   });
 });
