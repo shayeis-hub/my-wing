@@ -9,7 +9,7 @@ export const OPTIONS = (req: Request) => preflight(req);
 const MAX_MEMBERS = 30;
 const MEALS_PER_MEMBER = 5;
 /** Shared meal photos are short-lived signed URLs: after a member revokes, an already issued URL dies within this window and no new one is issued. */
-export const PHOTO_URL_TTL_SECONDS = 300;
+const PHOTO_URL_TTL_SECONDS = 300;
 
 /**
  * Group view, computed at READ time from each CURRENT member's personal data:
