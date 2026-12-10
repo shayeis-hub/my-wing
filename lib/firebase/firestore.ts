@@ -18,6 +18,7 @@ import {
   onSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
+import type { OwnWeightHistory } from "@/lib/utils/weightHistory";
 import { mergeWeightLogs } from "@/lib/utils/weightHistory";
 import { db, auth } from "./config";
 import type {
@@ -600,10 +601,12 @@ export async function getOwnWeightForDate(wingId: string, userId: string, date: 
  * if the same date exists in several wings the most recently written one wins.
  * Interim client-side bridge until the personal store (users/{uid}/trackWeights via /api/v1) replaces it.
  */
-export async function getOwnWeightHistory(wingIds: (string | undefined)[], userId: string): Promise<WeightLog[]> {
+export async function getOwnWeightHistory(wingIds: (string | undefined)[], userId: string): Promise<OwnWeightHistory> {
   const ids = [...new Set(wingIds.filter((x): x is string => !!x))];
-  const lists = await Promise.all(ids.map((w) => getWeightHistory(w, userId).catch(() => [] as WeightLog[])));
-  return mergeWeightLogs(lists.flat());
+  let partial = false;
+  const lists = await Promise.all(ids.map((w) => getWeightHistory(w, userId).catch(() => { partial = true; return [] as WeightLog[]; })));
+  const docsRead = lists.reduce((n, l) => n + l.length, 0);
+  return { logs: mergeWeightLogs(lists.flat()), partial, queries: ids.length, docsRead };
 }
 
 export async function getWeightHistory(

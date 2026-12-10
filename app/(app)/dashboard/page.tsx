@@ -73,16 +73,20 @@ export default function DashboardPage() {
   }, [firebaseUser, router]);
 
   useEffect(() => {
+    // B-1: wing/identity changed -> drop everything from the previous wing/user immediately.
+    setTodayCheckin(null); setWeightLogs([]); setWingSteps([]); setWingCheckinsToday([]); setStreak(0); setGroupEnergy(null);
     if (!user?.wingId || !firebaseUser) return;
+    let cancelled = false; // late async answers from the previous wing must not update the UI
+    const live = <T,>(fn: (v: T) => void) => (v: T) => { if (!cancelled) fn(v); };
     const today = format(new Date(), "yyyy-MM-dd");
     // Real-time listener so widget/checkin-page updates reflect immediately
-    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, setTodayCheckin, () => setTodayCheckin(null));
-    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
-    getWingSteps(user.wingId, today).then(setWingSteps);
-    getWingCheckins(user.wingId, today).then(setWingCheckinsToday);
-    getUserCheckinDates(user.wingId, firebaseUser.uid).then((dates) => setStreak(calcStreak(dates)));
-    getGroupEnergy(user.wingId, wing?.memberIds.length ?? 1).then(setGroupEnergy);
-    return unsub;
+    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, live(setTodayCheckin), () => { if (!cancelled) setTodayCheckin(null); });
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(live((r) => setWeightLogs(r.logs)));
+    getWingSteps(user.wingId, today).then(live(setWingSteps)).catch(() => {});
+    getWingCheckins(user.wingId, today).then(live(setWingCheckinsToday)).catch(() => {});
+    getUserCheckinDates(user.wingId, firebaseUser.uid).then(live((dates: string[]) => setStreak(calcStreak(dates)))).catch(() => {});
+    getGroupEnergy(user.wingId, wing?.memberIds.length ?? 1).then(live(setGroupEnergy)).catch(() => {});
+    return () => { cancelled = true; unsub(); };
   }, [user?.wingId, firebaseUser]);
 
   // Native app: sync Health steps once push has settled and today's steps loaded.

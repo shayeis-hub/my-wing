@@ -14,14 +14,23 @@ export default function WeightPage() {
   const { user, firebaseUser } = useAuth();
   const { lang } = useLanguage();
   const [weightLogs, setWeightLogs] = useState<WeightLog[]>([]);
+  const [partial, setPartial] = useState(false);
 
   useEffect(() => {
+    setWeightLogs([]); setPartial(false);
     if (!user?.wingId || !firebaseUser) return;
-    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
+    let cancelled = false;
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then((r) => { if (!cancelled) { setWeightLogs(r.logs); setPartial(r.partial); } });
+    return () => { cancelled = true; };
   }, [user?.wingId, firebaseUser]);
 
   return (
     <div className="p-4 space-y-4">
+      {partial && (
+        <p role="alert" className="text-sm text-amber-600">
+          {lang === "he" ? "חלק מהיסטוריית המשקל לא נטען. ההיסטוריה המוצגת חלקית." : "Part of your weight history could not be loaded. The history shown is incomplete."}
+        </p>
+      )}
       <div className="pt-4">
         <h1 className="text-xl font-bold text-wing-ink flex items-center gap-2">
           <TrendingDown size={20} className="text-wing-muted" />

@@ -45,8 +45,11 @@ export default function ProfilePage() {
   const [switchingWing, setSwitchingWing] = useState(false);
 
   useEffect(() => {
+    setWeightLogs([]);
     if (!user?.wingId || !firebaseUser) return;
-    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(setWeightLogs);
+    let cancelled = false;
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then((r) => { if (!cancelled) setWeightLogs(r.logs); });
+    return () => { cancelled = true; };
   }, [user?.wingId, firebaseUser]);
 
   useEffect(() => {

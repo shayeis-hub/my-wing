@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { subscribeToWing } from "@/lib/firebase/firestore";
+import { guardedListen } from "@/lib/utils/guardedListener";
 import type { Wing } from "@/types";
 
 export function useWing(wingId: string | null | undefined) {
@@ -14,12 +15,13 @@ export function useWing(wingId: string | null | undefined) {
       setLoading(false);
       return;
     }
+    setWing(null); // never show the previous wing while the new one loads
     setLoading(true);
-    const unsub = subscribeToWing(wingId, (w) => {
-      setWing(w);
-      setLoading(false);
-    }, () => { setWing(null); setLoading(false); });
-    return unsub;
+    return guardedListen<Wing>(
+      (ok, err) => subscribeToWing(wingId, ok, err),
+      (w) => { setWing(w); setLoading(false); },
+      () => { setWing(null); setLoading(false); }
+    );
   }, [wingId]);
 
   return { wing, loading };
