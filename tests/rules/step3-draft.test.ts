@@ -39,3 +39,22 @@ describe("S-13 step 3 DRAFT rule", () => {
     await assertSucceeds(setDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-03"), { userId: "alice", date: "2026-12-03", weightKg: 79 }));
   });
 });
+
+describe("S-13 step 3 DRAFT rule - existing documents", () => {
+  it("cannot ADD weightKg to an existing doc that has none (update or merge)", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "wings/w1/checkins/alice_2026-12-05"), { userId: "alice", date: "2026-12-05", waterGlasses: 1 }); });
+    const ref = doc(as("alice"), "wings/w1/checkins/alice_2026-12-05");
+    await assertFails(updateDoc(ref, { weightKg: 80 }));
+    await assertFails(setDoc(ref, { weightKg: 80 }, { merge: true }));
+    await assertSucceeds(updateDoc(ref, { waterGlasses: 4, mood: 3 }));
+  });
+  it("historical doc still holding weightKg: legitimate update of OTHER fields works, value unchanged; changing it fails; removing it works", async () => {
+    const ref = doc(as("alice"), "wings/w1/checkins/alice_2026-12-01");
+    await assertSucceeds(updateDoc(ref, { waterGlasses: 7, notes: "ok" }));
+    expect((await getDoc(ref)).data()?.weightKg).toBe(80);
+    await assertFails(updateDoc(ref, { weightKg: 81 }));
+    const { deleteField } = await import("firebase/firestore");
+    await assertSucceeds(updateDoc(ref, { weightKg: deleteField() }));
+    await assertFails(updateDoc(ref, { weightKg: 80 }));
+  });
+});

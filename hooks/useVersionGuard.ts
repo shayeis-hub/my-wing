@@ -9,7 +9,7 @@ import { flushPendingCheckins } from "@/lib/firebase/firestore";
  * reloads if this tab runs an older one. Stale tabs are the only way a retired write path can
  * come back, so they are refreshed instead of waited out.
  */
-export function useVersionGuard() {
+export function useVersionGuard(uid: string | undefined) {
   useEffect(() => {
     if (CLIENT_BUILD === "dev") return;
     let busy = false;
@@ -17,7 +17,7 @@ export function useVersionGuard() {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        await flushPendingCheckins();
+        if (uid) await flushPendingCheckins(uid);
         const r = await fetch("/api/version", { cache: "no-store" });
         const j = (await r.json()) as { build?: string };
         if (j.build && j.build !== "dev" && j.build !== CLIENT_BUILD) window.location.reload();
@@ -27,5 +27,5 @@ export function useVersionGuard() {
     window.addEventListener("online", check);
     check();
     return () => { document.removeEventListener("visibilitychange", check); window.removeEventListener("online", check); };
-  }, []);
+  }, [uid]);
 }

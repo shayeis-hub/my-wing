@@ -108,7 +108,8 @@ function AppNav() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { dir } = useLanguage();
-  useVersionGuard();
+  const { firebaseUser: guardUser } = useAuth();
+  useVersionGuard(guardUser?.uid);
   return (
     <AuthGuard>
       <GenderSync />

@@ -30,3 +30,11 @@ describe("S-13 step 3: local check-in draft never loses data", () => {
     expect(pendingDraftIds(s)).toEqual(["a"]);
   });
 });
+
+import { draftAction } from "@/lib/utils/checkinDraft";
+describe("draftAction: no cross-user exposure, no overwrite of newer data", () => {
+  const d = { wingId: "w", checkin: { userId: "alice" }, at: 1000 };
+  it("never sends another user's draft", () => expect(draftAction(d, "bob", null)).toBe("skip-other-user"));
+  it("sends when no server copy or server copy is older", () => { expect(draftAction(d, "alice", null)).toBe("send"); expect(draftAction(d, "alice", 500)).toBe("send"); });
+  it("drops the draft when the server copy is newer", () => expect(draftAction(d, "alice", 2000)).toBe("drop-server-newer"));
+});

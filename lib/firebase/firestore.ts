@@ -19,7 +19,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { CLIENT_BUILD } from "@/lib/clientBuild";
-import { clearDraft, stashDraft, readDraft, pendingDraftIds } from "@/lib/utils/checkinDraft";
+import { clearDraft, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
 import type {
   Wing,
@@ -268,13 +268,18 @@ export async function saveCheckin(
 }
 
 /** Retries check-ins whose save failed earlier (offline/interrupted). Safe to call repeatedly. */
-export async function flushPendingCheckins(): Promise<number> {
-  if (typeof window === "undefined") return 0;
+export async function flushPendingCheckins(uid: string): Promise<number> {
+  if (typeof window === "undefined" || !uid) return 0;
   let sent = 0;
   for (const id of pendingDraftIds(window.localStorage)) {
     const d = readDraft(window.localStorage, id);
     if (!d) { clearDraft(window.localStorage, id); continue; }
     try {
+      const cur = await getDoc(doc(db, "wings", d.wingId, "checkins", id));
+      const c = cur.exists() ? (cur.data() as { createdAt?: { toMillis?: () => number } }).createdAt : undefined;
+      const act = draftAction(d, uid, cur.exists() ? (c?.toMillis ? c.toMillis() : 0) : null);
+      if (act === "skip-other-user") continue; // stays on the device, never sent or shown to this user
+      if (act === "drop-server-newer") { clearDraft(window.localStorage, id); continue; }
       await saveCheckin(d.wingId, d.checkin as Omit<DailyCheckin, "id" | "createdAt">);
       sent++;
     } catch { /* stays stashed for the next attempt */ }
