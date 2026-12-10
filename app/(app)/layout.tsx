@@ -7,6 +7,7 @@ import { CoachNav } from "@/components/coach/CoachNav";
 import { KeyboardNavHider } from "@/components/layout/KeyboardNavHider";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useVersionGuard } from "@/hooks/useVersionGuard";
 import { consumeWidgetActions, isNativeApp, pushWidgetData } from "@/lib/widget/native";
 import { getTodayCheckin, saveCheckin } from "@/lib/firebase/firestore";
 import { VerifyEmailBanner } from "@/components/layout/VerifyEmailBanner";
@@ -107,6 +108,7 @@ function AppNav() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { dir } = useLanguage();
+  useVersionGuard();
   return (
     <AuthGuard>
       <GenderSync />

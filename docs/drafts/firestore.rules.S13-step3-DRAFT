@@ -1,0 +1,266 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    // Coach invite codes — coach reads own; all writes via Admin SDK (server)
+    match /coachInvites/{code} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.coachId;
+      allow write: if false;
+    }
+
+    // Per-client nutrition menus from the client's dietitian. Written only by
+    // the Admin SDK (app/api/coach/menu). clientMenus holds the PUBLISHED copy
+    // (the client and their coach can read it); drafts are coach-only so a
+    // client never sees an unreviewed AI extraction.
+    match /clientMenus/{clientId} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == clientId || request.auth.uid == resource.data.coachId);
+      allow write: if false;
+    }
+    match /clientMenuDrafts/{clientId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.coachId;
+      allow write: if false;
+    }
+
+    // Collection-group reads of wall messages ADDRESSED TO the caller — powers the
+    // unread-message counters without needing to know which wing each message is in.
+    match /{path=**}/wallMessages/{msgId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.targetUserId;
+    }
+
+    // ── My Wing ────────────────────────────────────────────────────────────────
+
+    // Users: owner or admin
+    match /users/{userId} {
+      allow read: if request.auth != null &&
+        (request.auth.uid == userId || isAdmin());
+
+      // New account signup — anything except `role` (never client-settable;
+      // absent/unset means "not admin" per isAdmin() above — found via QA,
+      // 2026-09, that a client could otherwise self-grant admin at signup).
+      allow create: if request.auth != null &&
+        (isAdmin() ||
+         (request.auth.uid == userId
+          // Signup may write ONLY the plain profile fields createUserDoc()
+          // sends. Privileged fields (subscription, coachAccess, bookAccess,
+          // coach, trophies, wingIds, trialStartsAt, role, ...) are set only
+          // by server routes via the Admin SDK (Phase 0 security fix S-03).
+          && request.resource.data.keys().hasOnly(
+               ['uid', 'email', 'displayName', 'photoURL', 'wingId',
+                'accountType', 'profile', 'createdAt'])
+          && request.resource.data.get('uid', userId) == userId
+          && request.resource.data.get('email', null) == request.auth.token.get('email', null)
+          && request.resource.data.get('wingId', null) == null
+          && request.resource.data.get('accountType', 'personal') in ['personal', 'business']
+          && request.resource.data.get('createdAt', request.time) == request.time
+          && request.resource.data.get('profile', {}).keys().hasOnly(
+               ['age', 'heightCm', 'weightKg', 'targetWeightKg', 'gender',
+                'activityLevel', 'dailyCalorieTarget', 'stepsGoal'])));
+
+      // Updating your own doc is restricted to a whitelist of fields the
+      // client legitimately writes directly (push token, avatar, profile
+      // stats, timezone, notification prefs, switching to a wing you
+      // already belong to).
+      // Privileged fields — role, subscription, coachAccess,
+      // bookAccess, coach, coachCheckout, trophies,
+      // trialStartsAt, wingIds, habitProgress — are changed exclusively via
+      // server API routes using the Admin SDK, which bypasses these rules.
+      // Without this, any signed-in user could grant themselves
+      // premium/admin by writing those fields on their own doc directly
+      // (found via QA, 2026-09).
+      allow update: if request.auth != null &&
+        (isAdmin() ||
+         (request.auth.uid == userId &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['fcmToken', 'photoURL', 'displayName', 'profile', 'timezone',
+             'notificationPrefs', 'wingId', 'viewOnlyAck']
+          ) &&
+          // .get(key, default) — most accounts never have wingId changed
+          // here, and a bare `.field` access on a key absent from the doc
+          // throws (denying the whole update) rather than returning null.
+          (request.resource.data.get('wingId', null) == resource.data.get('wingId', null) ||
+           request.resource.data.get('wingId', null) in resource.data.get('wingIds', []))));
+
+      allow delete: if isAdmin();
+
+      // Daily usage counters — the owner may read; ONLY the server writes
+      // (clients could otherwise reset their own AI quota; S-04).
+      match /dailyUsage/{date} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if false;
+      }
+
+      // Per-conversation "last read" markers for the dietitian chat (unread counters).
+      match /chatReads/{otherId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // Wings: members can read; owner can also list their wings by ownerId query
+    match /wings/{wingId} {
+      allow read: if request.auth != null &&
+        (request.auth.uid in resource.data.memberIds ||
+         request.auth.uid == resource.data.ownerId);
+      // Wings are created only by /api/wing/create (Admin SDK). A client-created
+      // wing could list arbitrary memberIds (S-02).
+      allow create: if false;
+      // Members may update the wing doc from the client ONLY for
+      // activeChallenge. Privileged fields (ownerId, adminIds, name,
+      // inviteToken, and — as of 2026-09, found via QA — members/memberIds)
+      // are changed exclusively via server API routes using the Admin SDK,
+      // which bypasses these rules. This blocks a member from escalating
+      // themselves to owner/admin, tampering with the wing name, OR adding/
+      // removing arbitrary member uids directly (which also bypassed every
+      // wing-size cap, since those are only enforced in the API routes, not
+      // here). Member-list bookkeeping fixups (uid sync, avatar sync) now go
+      // through app/api/wing/sync-member instead.
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['activeChallenge']);
+      allow delete: if request.auth != null &&
+        request.auth.uid == resource.data.ownerId;
+
+      // Meals: owner can CRUD their own meal; any other member may only touch
+      // comments/reactions (encouragement), never rewrite the meal's content
+      // or attribute a meal to someone else — create/update used to only
+      // check wing membership, with no check that the acting user matched
+      // the meal's own userId (found via QA, 2026-09).
+      match /meals/{mealId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds &&
+          (request.auth.uid == resource.data.userId ||
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'reactions']));
+        allow delete: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+      }
+
+      // Check-ins: same reasoning as meals (encouragements is this
+      // collection's equivalent of comments).
+      match /checkins/{checkinId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        // DRAFT S-13 step 3 (NOT DEPLOYED): weight may never be written into a check-in. Legacy docs that still
+        // hold weightKg stay updatable (encouragements/reactions, re-saves) as long as the value is unchanged.
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.userId &&
+          !('weightKg' in request.resource.data) &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds &&
+          (!('weightKg' in request.resource.data) || request.resource.data.weightKg == resource.data.get('weightKg', null)) &&
+          (request.auth.uid == resource.data.userId ||
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['encouragements', 'reactions']));
+        allow delete: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+      }
+
+      // Steps: members can read; only owner can write their own entry
+      match /steps/{stepId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update, delete: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+      }
+
+      // Weight logs are PRIVATE: only the owner can read their own entries (S-13 step 1).
+      // Wing-mates used to be able to read every member's weight. The app only ever queries
+      // its own entries (where userId == uid); coach views read server-side (Admin SDK).
+      match /weightLogs/{logId} {
+        allow read: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update, delete: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+      }
+
+      // Challenges: any member can read/propose one, and update only their
+      // OWN entry in `progress` (self-reported daily values). status/winners
+      // are set exclusively by app/api/wing/finish-challenge (Admin SDK) —
+      // the old combined "any member, any field" rule let a member rewrite
+      // ANY other member's progress value, or the doc's title/dates/status
+      // outright (found via QA, 2026-09). No legitimate client code deletes
+      // a challenge, so that's now server-only too.
+      match /challenges/{challengeId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['progress']) &&
+          request.resource.data.progress.diff(resource.data.get('progress', {})).affectedKeys().hasOnly([request.auth.uid]);
+        allow delete: if false;
+      }
+
+      // Daily Prompts: members can read and update (for responses/reactions); only members can create
+      match /prompts/{promptId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create, update: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow delete: if false;
+      }
+
+      // Wall messages: members can read; author can create own message; only author can delete
+      match /wallMessages/{msgId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.authorId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update: if false;
+        // Author of the message OR owner of the wall (target) may delete
+        allow delete: if request.auth != null &&
+          (request.auth.uid == resource.data.authorId ||
+           request.auth.uid == resource.data.targetUserId);
+      }
+
+      // Chat read markers ("seen" ticks): doc id is {readerId}_{otherId}. Members of the
+      // wing can read them (so the sender sees the tick); only the reader can write theirs.
+      match /chatReads/{markerId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create, update: if request.auth != null &&
+          request.resource.data.readerId == request.auth.uid &&
+          markerId == request.auth.uid + '_' + request.resource.data.otherId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow delete: if false;
+      }
+
+      // Wing posts: members can read, create their own; any member can add
+      // comments/reactions, but only the author may change anything else
+      // (text/imageURL etc.) — update used to allow any member to rewrite
+      // the entire post (found via QA, 2026-09).
+      match /posts/{postId} {
+        allow read: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow create: if request.auth != null &&
+          request.auth.uid == request.resource.data.userId &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow update: if request.auth != null &&
+          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds &&
+          (request.auth.uid == resource.data.userId ||
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments', 'reactions']));
+        allow delete: if request.auth != null &&
+          request.auth.uid == resource.data.userId;
+      }
+    }
+  }
+}
