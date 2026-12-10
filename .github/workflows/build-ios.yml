@@ -37,15 +37,9 @@ name: Build iOS
 # Also requires ios/App/ExportOptions.plist's teamID to be filled in with
 # the real Apple Developer Team ID (see Membership details after enrolling).
 
+# Manual only (deployment policy, 2026-12-10): a push never uploads to TestFlight.
+# Run it from the Actions tab (Run workflow) after explicit approval. Tests live in ci.yml.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'ios/**'
-      - 'capacitor.config.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
 jobs:
