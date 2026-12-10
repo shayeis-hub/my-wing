@@ -173,10 +173,12 @@ service cloud.firestore {
           request.auth.uid == resource.data.userId;
       }
 
-      // Weight logs: members can read all; only owner can write own entry
+      // Weight logs are PRIVATE: only the owner can read their own entries (S-13 step 1).
+      // Wing-mates used to be able to read every member's weight. The app only ever queries
+      // its own entries (where userId == uid); coach views read server-side (Admin SDK).
       match /weightLogs/{logId} {
         allow read: if request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+          request.auth.uid == resource.data.userId;
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
