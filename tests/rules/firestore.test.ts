@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, beforeAll, afterAll, beforeEach, expect } from "vitest";
 import { assertFails, assertSucceeds, RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc, getDoc, getDocs, query, where, orderBy, collection, collectionGroup, serverTimestamp, updateDoc, deleteDoc } from "firebase/firestore";
 import { makeEnv, signupDoc } from "./helpers";
@@ -141,5 +141,15 @@ describe("S-13 step 1: weight logs are private (direct Firebase SDK access)", ()
   it("UNCHANGED by step 1 (so existing screens keep working): wing-mates still read check-ins, own check-in readable", async () => {
     await assertSucceeds(getDoc(doc(as("owner"), "wings/w1/checkins/alice_2026-12-01")));
     await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-01")));
+  });
+});
+
+describe("S-13 step 2 compatibility: a stale tab that still writes weightKg to its check-in", () => {
+  it("the whole check-in save still succeeds (no data loss, no broken save); step 3 must keep that property", async () => {
+    await assertSucceeds(setDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-02"), {
+      userId: "alice", date: "2026-12-02", mood: 4, waterGlasses: 2, weightKg: 81.2, workouts: [],
+    }));
+    const snap = await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-02")));
+    expect(snap.data()?.waterGlasses).toBe(2);
   });
 });
