@@ -1,4 +1,5 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { signPath } from "@/lib/server/media";
 import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
 import { COLL, personal } from "@/lib/server/v1/store";
 import { effectiveSteps, memberKey, projectMeal } from "@/lib/server/v1/tracking";
@@ -7,13 +8,16 @@ export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
 const MAX_MEMBERS = 30;
 const MEALS_PER_MEMBER = 5;
+/** Shared meal photos are short-lived signed URLs: after a member revokes, an already issued URL dies within this window and no new one is issued. */
+export const PHOTO_URL_TTL_SECONDS = 300;
 
 /**
  * Group view, computed at READ time from each CURRENT member's personal data:
  *  - requester must be a current member (checked server-side, same answer for "no such wing");
  *  - a member's data appears only if THEY currently consent (clubPrefs.sharing), so revoking takes effect
  *    immediately and there are no stored copies to clean up; leaving a wing removes the member from the view;
- *  - only allow-listed fields; weight, mood, notes, macros and media never appear;
+ *  - only allow-listed fields; weight, mood, notes and macros never appear; a meal photo appears ONLY as a 5-minute signed URL
+ *    and only while its owner has BOTH shareMeals and sharePhotos on (the path is re-validated at read time);
  *  - the uid of other members is never returned (opaque per-wing memberKey).
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -41,7 +45,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       const jobs: Promise<void>[] = [];
       if (prefs.shareMeals === true || m === uid) {
         jobs.push(personal(m, COLL.meals).orderBy("occurredAt", "desc").limit(MEALS_PER_MEMBER).get().then((snap) => {
-          for (const d of snap.docs) meals.push({ memberKey: key, mine: m === uid, author, occurredAt: d.get("occurredAt"), ...projectMeal(d.data()) });
+          return Promise.all(snap.docs.map(async (d) => {
+            const item: Record<string, unknown> = { memberKey: key, mine: m === uid, author, occurredAt: d.get("occurredAt"), ...projectMeal(d.data()) };
+            const mp = d.get("mediaPath");
+            if (typeof mp === "string" && mp.startsWith(`meals/${m}/`) && (m === uid || prefs.sharePhotos === true)) {
+              try { const s = await signPath(mp, PHOTO_URL_TTL_SECONDS); item.photoUrl = s.url; item.photoExpiresAt = s.expiresAt; } catch { /* no photo rather than a failed feed */ }
+            }
+            meals.push(item);
+          }));
         }));
       }
       if (prefs.shareProgress === true || m === uid) {

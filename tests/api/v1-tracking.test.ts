@@ -5,6 +5,7 @@ const st: { uid: string | null; fs: ReturnType<typeof makeFs> } = { uid: "alice"
 vi.mock("@/lib/server/auth", () => ({ getUidFromRequest: async () => st.uid }));
 vi.mock("@/lib/server/limits", () => ({ allowRate: async () => true }));
 vi.mock("@/lib/firebase/admin", () => ({ admin: { firestore: (...a: any[]) => st.fs.firestore(...a) }, getAdminApp: () => {} }));
+vi.mock("@/lib/server/media", () => ({ signPath: async (path: string, ttl = 900) => ({ url: `https://signed.test/${path}?ttl=${ttl}`, expiresAt: Date.now() + ttl * 1000 }) }));
 (vi.mocked as any);
 // route modules read admin.firestore.FieldPath / FieldValue statically
 vi.mock("@/lib/firebase/admin", async () => {
@@ -114,7 +115,7 @@ describe("PRIV-01 weight and mood are never visible to other members", () => {
     const { status, body } = await feedOf("w1");
     expect(status).toBe(200);
     const text = JSON.stringify(body);
-    for (const leak of ["73.7", "weight", "secret-note", "private-meal-note", "mood", "protein", "meals/alice", "\"alice\"", "notes"]) expect(text).not.toContain(leak);
+    for (const leak of ["73.7", "weight", "secret-note", "private-meal-note", "mood", "protein", "meals/alice", "photoUrl", "\"alice\"", "notes"]) expect(text).not.toContain(leak);
     expect(body.meals[0]).toMatchObject({ description: "salad", calories: 320, author: "ALICE", mine: false });
     expect(body.progress.find((p: any) => !p.mine)).toMatchObject({ checkinDaysLast7: 1, stepsToday: 5000 });
   });
@@ -183,5 +184,54 @@ describe("isolation and validation", () => {
     const p2 = await (await GET(req("GET", "/m?limit=2&cursor=" + p1.nextCursor))).json();
     expect(p2.items.map((x: any) => x.description)).toEqual(["m2", "m1"]);
     expect((await GET(req("GET", "/m?cursor=garbage"))).status).toBe(400);
+  });
+});
+
+describe("PHOTO sharing: consent, short-lived URLs, revocation", () => {
+  const withPhoto = async () => { seedWing(); as("alice"); await (await meals()).POST(req("POST", "/m", meal({ mediaPath: "meals/alice/p.jpg" }))); as("bob"); };
+  it("no photo unless the owner enabled BOTH shareMeals and sharePhotos", async () => {
+    await withPhoto();
+    for (const s of [{}, { shareMeals: true }, { sharePhotos: true }]) {
+      share("alice", s); const { body } = await feedOf("w1");
+      expect(JSON.stringify(body)).not.toContain("signed.test"); expect(JSON.stringify(body)).not.toContain("meals/alice");
+    }
+  });
+  it("with consent the URL is signed for at most 5 minutes, and the owner's path never appears raw", async () => {
+    await withPhoto(); share("alice", { shareMeals: true, sharePhotos: true });
+    const { body } = await feedOf("w1");
+    const m = body.meals[0];
+    expect(m.photoUrl).toContain("ttl=300");
+    expect(m.photoExpiresAt - Date.now()).toBeLessThanOrEqual(300_000 + 1000);
+    expect(Object.keys(m)).not.toContain("mediaPath");
+  });
+  it("revocation stops new URLs immediately; an issued URL lives at most the 5 minute TTL", async () => {
+    await withPhoto(); share("alice", { shareMeals: true, sharePhotos: true });
+    const issued = (await feedOf("w1")).body.meals[0];
+    share("alice", { shareMeals: true, sharePhotos: false });
+    const after = (await feedOf("w1")).body.meals[0];
+    expect(after.photoUrl).toBeUndefined();
+    expect(after.description).toBe("salad");
+    expect(issued.photoExpiresAt - Date.now()).toBeLessThanOrEqual(300_000 + 1000);
+  });
+  it("a photo path that points into another user's folder is never signed", async () => {
+    seedWing(); as("alice");
+    st.fs.data.set("users/alice/trackMeals/evil", { mealType: "lunch", mealDate: "2027-02-10", description: "x", calories: 1, occurredAt: new Date().toISOString(), mediaPath: "meals/bob/secret.jpg", revision: 1 });
+    share("alice", { shareMeals: true, sharePhotos: true }); as("bob");
+    expect(JSON.stringify((await feedOf("w1")).body)).not.toContain("signed.test");
+  });
+  it("the owner always sees their own photo", async () => {
+    await withPhoto(); as("alice");
+    expect((await feedOf("w1")).body.meals[0].photoUrl).toContain("meals/alice/p.jpg");
+  });
+});
+
+describe("OWNERSHIP is independent of entitlements (commercial status never blocks or hides own data)", () => {
+  it("a user with an expired trial and no grants can read, write, export-list and delete own history", async () => {
+    st.fs.data.set("users/alice", { subscriptionStatus: "expired", trialEndsAt: "2020-01-01T00:00:00Z" });
+    as("alice");
+    const c = await (await meals()).POST(req("POST", "/m", meal()));
+    expect(c.status).toBe(201); const { id } = await c.json();
+    expect((await (await meals()).GET(req("GET", "/m"))).status).toBe(200);
+    expect((await (await mealId()).DELETE(req("DELETE", "/m"), { params: Promise.resolve({ id }) })).status).toBeLessThan(300);
   });
 });

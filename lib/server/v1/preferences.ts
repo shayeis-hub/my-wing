@@ -1,5 +1,5 @@
 /** Strict schema for member preferences. Unknown keys are rejected, never stored. */
-export const SHARING_KEYS = ["shareName", "shareMeals", "shareWeight", "shareProgress"] as const;
+export const SHARING_KEYS = ["shareName", "shareMeals", "sharePhotos", "shareWeight", "shareProgress"] as const;
 export const NOTIFICATION_KEYS = ["community", "reminders", "digest"] as const;
 export const POLICY_VERSION = 1;
 
@@ -11,7 +11,7 @@ export type Preferences = {
 
 /** Privacy default: nothing is shared with the group until the member opts in. */
 export const DEFAULT_PREFERENCES: Preferences = {
-  sharing: { shareName: false, shareMeals: false, shareWeight: false, shareProgress: false },
+  sharing: { shareName: false, shareMeals: false, sharePhotos: false, shareWeight: false, shareProgress: false },
   notifications: { community: true, reminders: true, digest: true },
   revision: 0,
 };
