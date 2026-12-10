@@ -1,6 +1,7 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { evaluateEntitlements, deriveLegacyGrants, type LegacyUserDoc } from "@/contracts/entitlements/v1";
 import { getHabitByOrder } from "@/lib/book/habits";
+import { signPath } from "@/lib/server/media";
 import { json, preflight, withAuth } from "@/lib/server/v1/http";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function GET(req: Request) {
       db.doc("config/entitlements").get().catch(() => null),
       admin.auth().getUser(uid).catch(() => null),
     ]);
-    const u = (snap.data() ?? {}) as LegacyUserDoc & { displayName?: string; photoURL?: string; role?: string; createdAt?: unknown };
+    const u = (snap.data() ?? {}) as LegacyUserDoc & { displayName?: string; photoURL?: string; clubPhoto?: { path?: string }; role?: string; createdAt?: unknown };
     const habit1 = getHabitByOrder(1)?.id;
     const now = new Date();
     const grants = deriveLegacyGrants(u, {
@@ -37,11 +38,13 @@ export async function GET(req: Request) {
       habit1InstalledAt: habit1 ? u.habitProgress?.[habit1]?.installedAt ?? null : null,
       mode: "server",
     });
+    const photo = u.clubPhoto?.path?.startsWith(`avatars/${uid}/`) ? await signPath(u.clubPhoto.path).catch(() => null) : null;
     return json(req, 200, {
       uid,
       exists: snap.exists,
       displayName: u.displayName ?? null,
       photoURL: u.photoURL ?? null,
+      clubPhoto: photo,
       roles: { admin: u.role === "admin", coach: u.accountType === "business" },
       entitlementsMode: "shadow",
       entitlements: evaluateEntitlements(grants, now),
