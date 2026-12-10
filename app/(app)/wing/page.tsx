@@ -18,7 +18,7 @@ import { format, subDays } from "date-fns";
 
 export default function WingPage() {
   const { user, firebaseUser } = useAuth();
-  const { wing, loading } = useWing(user?.wingId);
+  const { wing, loading } = useWing(user?.wingId, user?.uid);
   const { t } = useLanguage();
   const [manageMemberId, setManageMemberId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);

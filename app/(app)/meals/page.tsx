@@ -36,7 +36,7 @@ function notifyMealLogged(wingId: string, authorId: string, authorName: string, 
 function MealsPageInner() {
   const { user, firebaseUser } = useAuth();
   const { meals, loading } = useMeals(user?.wingId);
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { t, lang, gender } = useLanguage();
   const trialLocked = useTrialLock();
   const searchParams = useSearchParams();

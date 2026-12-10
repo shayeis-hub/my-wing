@@ -226,7 +226,11 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
     setEditingSteps(false);
   }
 
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
+  // Membership revoked while the wing doc is still readable: drop every wing-derived value now.
+  useEffect(() => {
+    if (wing === null) { setWingSteps([]); setWingCheckinsToday([]); setGroupEnergy(null); setTodayCheckin(null); }
+  }, [wing]);
   const { meals } = useMeals(user?.wingId);
 
   const today = format(new Date(), "EEEE, d MMMM", { locale: lang === "he" ? he : enUS });

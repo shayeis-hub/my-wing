@@ -89,7 +89,7 @@ function StepsRing({ steps, goal, t }: { steps: number; goal: number; t: (k: str
 
 function StepsPageInner() {
   const { user, firebaseUser } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { t } = useLanguage();
   const searchParams = useSearchParams();
   const [entries, setEntries] = useState<StepsEntry[]>([]);
