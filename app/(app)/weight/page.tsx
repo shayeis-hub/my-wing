@@ -18,11 +18,11 @@ export default function WeightPage() {
 
   useEffect(() => {
     setWeightLogs([]); setPartial(false);
-    if (!user?.wingId || !firebaseUser) return;
+    if (!firebaseUser || !user) return; // B-2: history does not depend on an active wing
     let cancelled = false;
     getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then((r) => { if (!cancelled) { setWeightLogs(r.logs); setPartial(r.partial); } });
     return () => { cancelled = true; };
-  }, [user?.wingId, firebaseUser]);
+  }, [user?.wingId, user?.wingIds, firebaseUser]);
 
   return (
     <div className="p-4 space-y-4">

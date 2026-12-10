@@ -46,11 +46,11 @@ export default function ProfilePage() {
 
   useEffect(() => {
     setWeightLogs([]);
-    if (!user?.wingId || !firebaseUser) return;
+    if (!firebaseUser || !user) return; // B-2: history does not depend on an active wing
     let cancelled = false;
     getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then((r) => { if (!cancelled) setWeightLogs(r.logs); });
     return () => { cancelled = true; };
-  }, [user?.wingId, firebaseUser]);
+  }, [user?.wingId, user?.wingIds, firebaseUser]);
 
   useEffect(() => {
     if (!user?.wingIds || user.wingIds.length <= 1) return;
