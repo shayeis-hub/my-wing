@@ -87,3 +87,13 @@ describe("config/limits is not client accessible", () => {
     await assertFails(setDoc(doc(as("alice"), "config/limits"), { free: { mealPhotos: 999 } }));
   });
 });
+
+describe("M3 club preferences / consent log are server-only", () => {
+  it("the owner can neither read nor write clubPrefs or consents; others neither", async () => {
+    for (const p of ["users/alice/clubPrefs/main", "users/alice/consents/c1"]) {
+      await assertFails(getDoc(doc(as("alice"), p)));
+      await assertFails(setDoc(doc(as("alice"), p), { revision: 1 }));
+      await assertFails(setDoc(doc(as("mallory"), p), { revision: 1 }));
+    }
+  });
+});
