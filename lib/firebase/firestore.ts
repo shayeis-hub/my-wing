@@ -19,7 +19,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { CLIENT_BUILD } from "@/lib/clientBuild";
-import { clearDraft, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
+import { clearDraft, clearDraftIf, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
 import type {
   Wing,
@@ -242,14 +242,12 @@ export async function saveCheckin(
   const { weightKg: _dropWeight, ...safeCheckin } = checkin as typeof checkin & { weightKg?: number };
   void _dropWeight;
   const payload = { ...safeCheckin, clientBuild: CLIENT_BUILD };
-  try {
-    await setDoc(doc(db, "wings", wingId, "checkins", id), { ...payload, createdAt: serverTimestamp() });
-    if (typeof window !== "undefined") clearDraft(window.localStorage, id);
-  } catch (e) {
-    // Never lose a check-in: keep it locally; flushPendingCheckins retries it.
-    if (typeof window !== "undefined") stashDraft(window.localStorage, wingId, id, payload);
-    throw e;
-  }
+  // Write-ahead: the draft is stored BEFORE the write, so a write that stays pending (offline) and
+  // is lost when the tab closes is still recovered by flushPendingCheckins on the next load.
+  // It is cleared only by the save that wrote it, and only after the server acknowledged it.
+  const at = typeof window !== "undefined" ? stashDraft(window.localStorage, wingId, id, payload) : 0;
+  await setDoc(doc(db, "wings", wingId, "checkins", id), { ...payload, createdAt: serverTimestamp() });
+  if (typeof window !== "undefined") clearDraftIf(window.localStorage, id, at);
   // Sync steps to the steps collection so leaderboard stays consistent (best-effort)
   if (checkin.steps) {
     try {

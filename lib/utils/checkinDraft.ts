@@ -4,10 +4,17 @@
 export type DraftStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const KEY = (id: string) => `wp_pending_checkin_${id}`;
 
-export function stashDraft(store: DraftStore, wingId: string, id: string, checkin: Record<string, unknown>): void {
+export function stashDraft(store: DraftStore, wingId: string, id: string, checkin: Record<string, unknown>, at: number = Date.now()): number {
   const { weightKg: _w, createdAt: _c, ...rest } = checkin;
   void _w; void _c;
-  try { store.setItem(KEY(id), JSON.stringify({ wingId, checkin: rest, at: Date.now() })); } catch { /* storage full/blocked */ }
+  try { store.setItem(KEY(id), JSON.stringify({ wingId, checkin: rest, at })); } catch { /* storage full/blocked */ }
+  return at;
+}
+
+/** Clears the draft only if it is still the one written by this save (a newer save keeps its own draft). */
+export function clearDraftIf(store: DraftStore, id: string, at: number): void {
+  const d = readDraft(store, id);
+  if (d && d.at === at) clearDraft(store, id);
 }
 
 export type Draft = { wingId: string; checkin: Record<string, unknown>; at: number };

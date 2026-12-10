@@ -38,3 +38,16 @@ describe("draftAction: no cross-user exposure, no overwrite of newer data", () =
   it("sends when no server copy or server copy is older", () => { expect(draftAction(d, "alice", null)).toBe("send"); expect(draftAction(d, "alice", 500)).toBe("send"); });
   it("drops the draft when the server copy is newer", () => expect(draftAction(d, "alice", 2000)).toBe("drop-server-newer"));
 });
+
+import { clearDraftIf } from "@/lib/utils/checkinDraft";
+describe("write-ahead draft: only the save that wrote it clears it", () => {
+  it("an older save acknowledging late does not erase a newer pending draft", () => {
+    const s = mem();
+    const at1 = stashDraft(s, "w", "id", { v: 1 }, 100);
+    const at2 = stashDraft(s, "w", "id", { v: 2 }, 200);
+    clearDraftIf(s, "id", at1);
+    expect(readDraft(s, "id")!.checkin).toEqual({ v: 2 });
+    clearDraftIf(s, "id", at2);
+    expect(readDraft(s, "id")).toBeNull();
+  });
+});
