@@ -137,15 +137,6 @@ export function MemberDashboard({
             </div>
           </div>
 
-          {/* Weight */}
-          {checkin.weightKg && (
-            <div className="flex items-center gap-2 bg-wing-elevated border border-wing-border rounded-2xl px-4 py-2.5">
-              <Scale size={14} className="text-wing-muted" />
-              <span className="text-sm text-wing-muted">{t("weight_label")}:</span>
-              <span className="font-bold text-wing-ink">{checkin.weightKg} {t("kg_label")}</span>
-            </div>
-          )}
-
           {/* Workout */}
           {checkin.workout?.done && (
             <div className="bg-wing-elevated border border-wing-border rounded-2xl px-4 py-3 flex items-start gap-2">

@@ -169,11 +169,6 @@ function MemberPageInner() {
               </p>
             </div>
           </div>
-          {checkin.weightKg && (
-            <div className="flex items-center gap-2 text-sm text-wing-muted">
-              <Scale size={13} /> {checkin.weightKg} kg
-            </div>
-          )}
           {checkin.workout?.done && (
             <div className="flex items-center gap-2 text-sm text-wing-muted">
               <Dumbbell size={13} />

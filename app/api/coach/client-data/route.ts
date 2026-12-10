@@ -61,7 +61,6 @@ export async function GET(req: NextRequest) {
           vegetablesServings: typeof c.vegetablesServings === "number" ? c.vegetablesServings : undefined,
           mood: typeof c.mood === "number" ? c.mood : undefined,
           steps: typeof c.steps === "number" ? c.steps : undefined,
-          weightKg: typeof c.weightKg === "number" ? c.weightKg : undefined,
           notes: str(c.notes),
           workouts: workoutsRaw
             .filter((w) => w && (w.done === undefined || w.done === true))
@@ -81,7 +80,6 @@ export async function GET(req: NextRequest) {
         const day = byDate.get(dates[i])!;
         day.checkin = checkin;
         if (checkin.steps != null) day.steps = Math.max(day.steps ?? 0, checkin.steps);
-        if (checkin.weightKg != null) weightByDate.set(dates[i], checkin.weightKg);
       });
 
       stepsSnap?.docs.forEach((d) => {
