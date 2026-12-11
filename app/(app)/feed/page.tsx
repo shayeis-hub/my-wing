@@ -67,7 +67,7 @@ function getDailyQuote(quotes: string[]): string {
 
 export default function FeedPage() {
   const { user, firebaseUser } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const coachWord = useCoachGender(user);
   const { t, lang } = useLanguage();
 

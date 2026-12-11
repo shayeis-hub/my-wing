@@ -22,7 +22,7 @@ import type { Challenge } from "@/types";
 
 export default function ChallengesPage() {
   const { user } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { t, lang, dir, gender } = useLanguage();
   const router = useRouter();
   const [showCreate, setShowCreate] = useState(false);

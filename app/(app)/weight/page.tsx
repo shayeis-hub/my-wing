@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/lib/i18n";
 import { Card } from "@/components/ui/Card";
-import { getWeightHistory } from "@/lib/firebase/firestore";
+import { getOwnWeightHistory } from "@/lib/firebase/firestore";
 import { WeightChart } from "@/components/dashboard/WeightChart";
 import { WeightLogTable } from "@/components/dashboard/WeightLogTable";
 import { TrendingDown } from "lucide-react";
@@ -14,14 +14,23 @@ export default function WeightPage() {
   const { user, firebaseUser } = useAuth();
   const { lang } = useLanguage();
   const [weightLogs, setWeightLogs] = useState<WeightLog[]>([]);
+  const [partial, setPartial] = useState(false);
 
   useEffect(() => {
-    if (!user?.wingId || !firebaseUser) return;
-    getWeightHistory(user.wingId, firebaseUser.uid).then(setWeightLogs);
-  }, [user?.wingId, firebaseUser]);
+    setWeightLogs([]); setPartial(false);
+    if (!firebaseUser || !user) return; // B-2: history does not depend on an active wing
+    let cancelled = false;
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then((r) => { if (!cancelled) { setWeightLogs(r.logs); setPartial(r.partial); } });
+    return () => { cancelled = true; };
+  }, [user?.wingId, user?.wingIds, firebaseUser]);
 
   return (
     <div className="p-4 space-y-4">
+      {partial && (
+        <p role="alert" className="text-sm text-amber-600">
+          {lang === "he" ? "חלק מהיסטוריית המשקל לא נטען. ההיסטוריה המוצגת חלקית." : "Part of your weight history could not be loaded. The history shown is incomplete."}
+        </p>
+      )}
       <div className="pt-4">
         <h1 className="text-xl font-bold text-wing-ink flex items-center gap-2">
           <TrendingDown size={20} className="text-wing-muted" />

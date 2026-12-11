@@ -1,4 +1,5 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { coachAccessAuthorizes, coachLinkLegacy } from "@/lib/server/coachLink";
 import { knownGender } from "@/lib/utils/gender";
 import { computeStatus, shiftDate, LOOKBACK_DAYS, type ClientStatus } from "@/lib/coach/status";
 
@@ -35,13 +36,22 @@ export async function getCoachClientStatuses(coachId: string): Promise<{ today: 
     }
   }
 
-  const clientIds = [...clientWings.keys()];
-  if (clientIds.length === 0) {
+  const candidateIds = [...clientWings.keys()];
+  if (candidateIds.length === 0) {
     return { today, clients: [] as ClientStatus[] };
   }
 
-  const userSnaps = clientIds.length ? await db.getAll(...clientIds.map((id) => db.doc(`users/${id}`))) : [];
+  const userSnaps = await db.getAll(...candidateIds.map((id) => db.doc(`users/${id}`)));
   const userDocs = new Map(userSnaps.map((s) => [s.id, s.data() ?? {}]));
+
+  // Wing membership alone is not a coaching relationship (same rule as coachHasClient):
+  // the client's own coachAccess must name this coach and be active, so revocation hides
+  // the client from the status list immediately. COACH_LINK_LEGACY=1 is the emergency switch.
+  const legacy = coachLinkLegacy();
+  const clientIds = candidateIds.filter((id) => coachAccessAuthorizes((userDocs.get(id) as { coachAccess?: unknown }).coachAccess, coachId, legacy));
+  if (clientIds.length === 0) {
+    return { today, clients: [] as ClientStatus[] };
+  }
 
   // When the dietitian last opened each client's chat (set by markChatRead).
   const readSnap = await db.collection(`users/${coachId}/chatReads`).get();
@@ -57,14 +67,20 @@ export async function getCoachClientStatuses(coachId: string): Promise<{ today: 
 
     for (const wingId of wingIds) {
       const refs = dates.map((d) => db.doc(`wings/${wingId}/checkins/${clientId}_${d}`));
-      const [checkinSnaps, mealsSnap] = await Promise.all([
+      // Weight comes from personal weightLogs (S-13), not from the wing-readable check-in.
+      const wrefs = dates.map((d) => db.doc(`wings/${wingId}/weightLogs/${clientId}_${d}`));
+      const [checkinSnaps, weightSnaps, mealsSnap] = await Promise.all([
         db.getAll(...refs),
+        db.getAll(...wrefs),
         db.collection(`wings/${wingId}/meals`).where("userId", "==", clientId).orderBy("createdAt", "desc").limit(60).get(),
       ]);
       checkinSnaps.forEach((s, i) => {
         if (!s.exists) return;
-        const w = s.data()?.weightKg;
-        checkins.push({ date: dates[i], weightKg: typeof w === "number" ? w : undefined });
+        checkins.push({ date: dates[i] });
+      });
+      weightSnaps.forEach((s, i) => {
+        const w = s.exists ? s.data()?.weightKg : undefined;
+        if (typeof w === "number") checkins.push({ date: dates[i], weightKg: w });
       });
       mealsSnap.docs.forEach((d) => {
         const m = d.data();

@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, beforeAll, afterAll, beforeEach, expect } from "vitest";
 import { assertFails, assertSucceeds, RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc, getDoc, getDocs, query, where, orderBy, collection, collectionGroup, serverTimestamp, updateDoc, deleteDoc } from "firebase/firestore";
 import { makeEnv, signupDoc } from "./helpers";
@@ -163,5 +163,28 @@ describe("S-13 step 1: weight logs are private (direct Firebase SDK access)", ()
   it("UNCHANGED by step 1 (so existing screens keep working): wing-mates still read check-ins, own check-in readable", async () => {
     await assertSucceeds(getDoc(doc(as("owner"), "wings/w1/checkins/alice_2026-12-01")));
     await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-01")));
+  });
+});
+
+describe("S-13 step 2 compatibility: a stale tab that still writes weightKg to its check-in", () => {
+  it("the whole check-in save still succeeds (no data loss, no broken save); step 3 must keep that property", async () => {
+    await assertSucceeds(setDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-02"), {
+      userId: "alice", date: "2026-12-02", mood: 4, waterGlasses: 2, weightKg: 81.2, workouts: [],
+    }));
+    const snap = await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-02")));
+    expect(snap.data()?.waterGlasses).toBe(2);
+  });
+});
+
+describe("B-2: own weight history survives leaving a wing (owner-only read needs no membership)", () => {
+  it("a former member can still query their own entries; nobody else can", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "wings/wOld"), { ownerId: "owner", memberIds: ["owner"] });
+      await setDoc(doc(db, "wings/wOld/weightLogs/alice_2026-12-01"), { userId: "alice", date: "2026-12-01", weightKg: 80 });
+    });
+    const own = await assertSucceeds(getDocs(query(collection(as("alice"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
+    expect(own.size).toBe(1);
+    await assertFails(getDocs(query(collection(as("bob"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
   });
 });

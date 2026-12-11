@@ -17,7 +17,7 @@ type PrefKey = "reminders" | "personal" | "feed" | "meals" | "coachDigest";
 
 export default function SettingsPage() {
   const { user, firebaseUser } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { lang, setLang, dir } = useLanguage();
   const isHe = lang === "he";
   const isBusiness = user?.accountType === "business";

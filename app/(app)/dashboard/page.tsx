@@ -22,7 +22,7 @@ import { isNativeApp, readTodayStepsFromHealth } from "@/lib/fitness/healthConne
 import { pushWidgetData } from "@/lib/widget/native";
 import { registerNativePush } from "@/lib/push/native";
 import { useRouter } from "next/navigation";
-import { subscribeTodayCheckin, getWeightHistory, saveCheckin, getGroupEnergy, saveSteps, getWingCheckins, type GroupEnergy } from "@/lib/firebase/firestore";
+import { subscribeTodayCheckin, getOwnWeightHistory, saveCheckin, getGroupEnergy, saveSteps, getWingCheckins, type GroupEnergy } from "@/lib/firebase/firestore";
 import { calculateBMR } from "@/lib/utils/calculator";
 import { stepsFromWorkouts } from "@/lib/fitness/workout";
 import type { DailyCheckin, WeightLog } from "@/types";
@@ -73,16 +73,20 @@ export default function DashboardPage() {
   }, [firebaseUser, router]);
 
   useEffect(() => {
+    // B-1: wing/identity changed -> drop everything from the previous wing/user immediately.
+    setTodayCheckin(null); setWeightLogs([]); setWingSteps([]); setWingCheckinsToday([]); setStreak(0); setGroupEnergy(null);
     if (!user?.wingId || !firebaseUser) return;
+    let cancelled = false; // late async answers from the previous wing must not update the UI
+    const live = <T,>(fn: (v: T) => void) => (v: T) => { if (!cancelled) fn(v); };
     const today = format(new Date(), "yyyy-MM-dd");
     // Real-time listener so widget/checkin-page updates reflect immediately
-    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, setTodayCheckin);
-    getWeightHistory(user.wingId, firebaseUser.uid).then(setWeightLogs);
-    getWingSteps(user.wingId, today).then(setWingSteps);
-    getWingCheckins(user.wingId, today).then(setWingCheckinsToday);
-    getUserCheckinDates(user.wingId, firebaseUser.uid).then((dates) => setStreak(calcStreak(dates)));
-    getGroupEnergy(user.wingId, wing?.memberIds.length ?? 1).then(setGroupEnergy);
-    return unsub;
+    const unsub = subscribeTodayCheckin(user.wingId, firebaseUser.uid, today, live(setTodayCheckin), () => { if (!cancelled) setTodayCheckin(null); });
+    getOwnWeightHistory([user.wingId, ...(user.wingIds ?? [])], firebaseUser.uid).then(live((r) => setWeightLogs(r.logs)));
+    getWingSteps(user.wingId, today).then(live(setWingSteps)).catch(() => {});
+    getWingCheckins(user.wingId, today).then(live(setWingCheckinsToday)).catch(() => {});
+    getUserCheckinDates(user.wingId, firebaseUser.uid).then(live((dates: string[]) => setStreak(calcStreak(dates)))).catch(() => {});
+    getGroupEnergy(user.wingId, wing?.memberIds.length ?? 1).then(live(setGroupEnergy)).catch(() => {});
+    return () => { cancelled = true; unsub(); };
   }, [user?.wingId, firebaseUser]);
 
   // Native app: sync Health steps once push has settled and today's steps loaded.
@@ -148,7 +152,6 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
       workout: todayCheckin?.workout ?? { done: false },
       ...(todayCheckin?.mood != null ? { mood: todayCheckin.mood } : {}),
       ...(todayCheckin?.steps ? { steps: todayCheckin.steps } : {}),
-      ...(todayCheckin?.weightKg ? { weightKg: todayCheckin.weightKg } : {}),
       ...(todayCheckin?.notes ? { notes: todayCheckin.notes } : {}),
       ...(todayCheckin?.eatingWindow ? { eatingWindow: todayCheckin.eatingWindow } : {}),
       ...updates,
@@ -223,7 +226,11 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
     setEditingSteps(false);
   }
 
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
+  // Membership revoked while the wing doc is still readable: drop every wing-derived value now.
+  useEffect(() => {
+    if (wing === null) { setWingSteps([]); setWingCheckinsToday([]); setGroupEnergy(null); setTodayCheckin(null); }
+  }, [wing]);
   const { meals } = useMeals(user?.wingId);
 
   const today = format(new Date(), "EEEE, d MMMM", { locale: lang === "he" ? he : enUS });
@@ -245,7 +252,7 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
     ...todayMeals.map((m) => m.userId),
   ]).size;
   const latestLoggedWeight = weightLogs.length > 0 ? weightLogs[weightLogs.length - 1].weightKg : undefined;
-  const weightKg = todayCheckin?.weightKg ?? latestLoggedWeight ?? user?.profile?.weightKg ?? 70;
+  const weightKg = latestLoggedWeight ?? user?.profile?.weightKg ?? 70;
   const bmr = user?.profile ? Math.round(calculateBMR({ ...user.profile, weightKg })) : 1800;
   // Baseline is the activity-level-aware target already computed and shown
   // to the user at onboarding (calculateDailyTarget — BMR × activity
@@ -624,7 +631,7 @@ if (!r.authorized || !r.steps || r.steps <= 0) return;
           )}
 
           {/* Weight chart */}
-          {(weightLogs.length > 0 || todayCheckin?.weightKg) && (
+          {weightLogs.length > 0 && (
             <div className="bg-wing-surface border border-wing-border rounded-[20px] p-5">
               <div className="flex items-center gap-1.5 mb-3">
                 <Scale size={15} className="text-wing-muted" />

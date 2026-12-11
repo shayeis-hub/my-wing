@@ -18,6 +18,10 @@ import {
   onSnapshot,
   type Unsubscribe,
 } from "firebase/firestore";
+import type { OwnWeightHistory } from "@/lib/utils/weightHistory";
+import { mergeWeightLogs } from "@/lib/utils/weightHistory";
+import { CLIENT_BUILD } from "@/lib/clientBuild";
+import { clearDraft, clearDraftIf, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
 import type {
   Wing,
@@ -150,13 +154,27 @@ export async function getWing(wingId: string): Promise<Wing | null> {
   return snap.exists() ? { ...(snap.data() as Omit<Wing, "id">), id: snap.id } : null;
 }
 
+/**
+ * B-1: a listener on a wing the user just left (or switched away from) gets permission-denied
+ * before React's effect cleanup unsubscribes it. That is expected, not an app error: swallow it
+ * (and tell the caller) instead of surfacing an uncaught Firestore error.
+ */
+export function listenerError(label: string, onError?: (e: unknown) => void) {
+  return (e: unknown) => {
+    const code = (e as { code?: string } | null)?.code;
+    if (code !== "permission-denied") console.warn(`[firestore] ${label} listener error`, e);
+    onError?.(e);
+  };
+}
+
 export function subscribeToWing(
   wingId: string,
-  cb: (wing: Wing) => void
+  cb: (wing: Wing) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   return onSnapshot(doc(db, "wings", wingId), (snap) => {
     if (snap.exists()) cb(normalizeWing(snap.data() as Record<string, unknown>, snap.id));
-  });
+  }, listenerError("wing", onError));
 }
 
 // ── Meals ─────────────────────────────────────────────────────────────────────
@@ -216,7 +234,8 @@ export async function getWingMeals(wingId: string, limitN = 20): Promise<Meal[]>
 
 export function subscribeToMeals(
   wingId: string,
-  cb: (meals: Meal[]) => void
+  cb: (meals: Meal[]) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   const q = query(
     collection(db, "wings", wingId, "meals"),
@@ -225,7 +244,7 @@ export function subscribeToMeals(
   );
   return onSnapshot(q, (snap) => {
     cb(snap.docs.map((d) => ({ ...(d.data() as Omit<Meal, "id">), id: d.id })));
-  });
+  }, listenerError("meals", onError));
 }
 
 // ── Check-ins ─────────────────────────────────────────────────────────────────
@@ -235,10 +254,17 @@ export async function saveCheckin(
   checkin: Omit<DailyCheckin, "id" | "createdAt">
 ): Promise<void> {
   const id = `${checkin.userId}_${checkin.date}`;
-  await setDoc(doc(db, "wings", wingId, "checkins", id), {
-    ...checkin,
-    createdAt: serverTimestamp(),
-  });
+  // S-13 step 2: weight is personal data and lives in weightLogs only. Never write it
+  // to the wing-readable check-in, whatever the caller passed.
+  const { weightKg: _dropWeight, ...safeCheckin } = checkin as typeof checkin & { weightKg?: number };
+  void _dropWeight;
+  const payload = { ...safeCheckin, clientBuild: CLIENT_BUILD };
+  // Write-ahead: the draft is stored BEFORE the write, so a write that stays pending (offline) and
+  // is lost when the tab closes is still recovered by flushPendingCheckins on the next load.
+  // It is cleared only by the save that wrote it, and only after the server acknowledged it.
+  const at = typeof window !== "undefined" ? stashDraft(window.localStorage, wingId, id, payload) : 0;
+  await setDoc(doc(db, "wings", wingId, "checkins", id), { ...payload, createdAt: serverTimestamp() });
+  if (typeof window !== "undefined") clearDraftIf(window.localStorage, id, at);
   // Sync steps to the steps collection so leaderboard stays consistent (best-effort)
   if (checkin.steps) {
     try {
@@ -254,6 +280,26 @@ export async function saveCheckin(
       // non-critical — checkin was saved, leaderboard sync failed silently
     }
   }
+}
+
+/** Retries check-ins whose save failed earlier (offline/interrupted). Safe to call repeatedly. */
+export async function flushPendingCheckins(uid: string): Promise<number> {
+  if (typeof window === "undefined" || !uid) return 0;
+  let sent = 0;
+  for (const id of pendingDraftIds(window.localStorage)) {
+    const d = readDraft(window.localStorage, id);
+    if (!d) { clearDraft(window.localStorage, id); continue; }
+    try {
+      const cur = await getDoc(doc(db, "wings", d.wingId, "checkins", id));
+      const c = cur.exists() ? (cur.data() as { createdAt?: { toMillis?: () => number } }).createdAt : undefined;
+      const act = draftAction(d, uid, cur.exists() ? (c?.toMillis ? c.toMillis() : 0) : null);
+      if (act === "skip-other-user") continue; // stays on the device, never sent or shown to this user
+      if (act === "drop-server-newer") { clearDraft(window.localStorage, id); continue; }
+      await saveCheckin(d.wingId, d.checkin as Omit<DailyCheckin, "id" | "createdAt">);
+      sent++;
+    } catch { /* stays stashed for the next attempt */ }
+  }
+  return sent;
 }
 
 export async function getTodayCheckin(
@@ -272,12 +318,13 @@ export function subscribeTodayCheckin(
   wingId: string,
   userId: string,
   date: string,
-  cb: (checkin: DailyCheckin | null) => void
+  cb: (checkin: DailyCheckin | null) => void,
+  onError?: (e: unknown) => void
 ): Unsubscribe {
   const id = `${userId}_${date}`;
   return onSnapshot(doc(db, "wings", wingId, "checkins", id), (snap) => {
     cb(snap.exists() ? { ...(snap.data() as Omit<DailyCheckin, "id">), id: snap.id } : null);
-  });
+  }, listenerError("checkin", onError));
 }
 
 export async function getWingCheckins(
@@ -563,6 +610,28 @@ export async function saveWeightLog(
     ...entry,
     createdAt: serverTimestamp(),
   });
+}
+
+/** The signed-in user's own weight for one date (weightLogs only; never the wing check-in). */
+export async function getOwnWeightForDate(wingId: string, userId: string, date: string): Promise<number | null> {
+  const snap = await getDoc(doc(db, "wings", wingId, "weightLogs", `${userId}_${date}`));
+  const w = snap.exists() ? (snap.data() as { weightKg?: number }).weightKg : undefined;
+  return typeof w === "number" ? w : null;
+}
+
+/**
+ * B-2: the user's OWN weight history across every wing they have ever been in (users/{uid}.wingId +
+ * wingIds), so history never depends on the current wing or on switching/leaving. Allowed by the
+ * owner-only rule (resource.userId == uid), which does not require membership. One entry per date;
+ * if the same date exists in several wings the most recently written one wins.
+ * Interim client-side bridge until the personal store (users/{uid}/trackWeights via /api/v1) replaces it.
+ */
+export async function getOwnWeightHistory(wingIds: (string | undefined)[], userId: string): Promise<OwnWeightHistory> {
+  const ids = [...new Set(wingIds.filter((x): x is string => !!x))];
+  let partial = false;
+  const lists = await Promise.all(ids.map((w) => getWeightHistory(w, userId).catch(() => { partial = true; return [] as WeightLog[]; })));
+  const docsRead = lists.reduce((n, l) => n + l.length, 0);
+  return { logs: mergeWeightLogs(lists.flat()), partial, queries: ids.length, docsRead };
 }
 
 export async function getWeightHistory(

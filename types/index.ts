@@ -252,6 +252,7 @@ export interface DailyCheckin {
   steps?: number;
   workout?: Workout;
   workouts?: Workout[];
+  /** @deprecated S-13: no longer written. Legacy docs may still hold it; never read or display it. */
   weightKg?: number;
   encouragements?: Encouragement[];
   reactions?: Reaction[];

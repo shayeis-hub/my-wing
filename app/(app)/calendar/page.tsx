@@ -28,7 +28,7 @@ function todayStr() {
 
 export default function CalendarPage() {
   const { user, firebaseUser } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { t, lang } = useLanguage();
   const dateLocale = lang === "he" ? he : enUS;
   const DAY_LABELS = [

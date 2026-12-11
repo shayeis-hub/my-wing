@@ -57,7 +57,7 @@ export default function ChallengeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user, firebaseUser } = useAuth();
-  const { wing } = useWing(user?.wingId);
+  const { wing } = useWing(user?.wingId, user?.uid);
   const { t, lang, dir } = useLanguage();
 
   const [challenge, setChallenge] = useState<Challenge | null>(null);

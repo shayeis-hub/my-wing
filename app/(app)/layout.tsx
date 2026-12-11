@@ -7,6 +7,7 @@ import { CoachNav } from "@/components/coach/CoachNav";
 import { KeyboardNavHider } from "@/components/layout/KeyboardNavHider";
 import { useLanguage } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
+import { useVersionGuard } from "@/hooks/useVersionGuard";
 import { consumeWidgetActions, isNativeApp, pushWidgetData } from "@/lib/widget/native";
 import { getTodayCheckin, saveCheckin } from "@/lib/firebase/firestore";
 import { VerifyEmailBanner } from "@/components/layout/VerifyEmailBanner";
@@ -60,7 +61,6 @@ function WidgetActions() {
         workout: tc?.workout ?? { done: false },
         ...(tc?.mood != null ? { mood: tc.mood } : {}),
         ...(tc?.steps ? { steps: tc.steps } : {}),
-        ...(tc?.weightKg ? { weightKg: tc.weightKg } : {}),
         ...(tc?.notes ? { notes: tc.notes } : {}),
         ...(tc?.eatingWindow ? { eatingWindow: tc.eatingWindow } : {}),
       };
@@ -108,6 +108,8 @@ function AppNav() {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { dir } = useLanguage();
+  const { firebaseUser: guardUser } = useAuth();
+  useVersionGuard(guardUser?.uid);
   return (
     <AuthGuard>
       <GenderSync />

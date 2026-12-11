@@ -164,15 +164,6 @@ export function DayPanel({
               </div>
             </div>
 
-            {/* Weight */}
-            {checkin.weightKg && (
-              <div className="flex items-center gap-2 bg-wing-elevated rounded-2xl px-4 py-2.5">
-                <span className="text-lg">⚖️</span>
-                <span className="text-sm text-wing-muted">{t("weight_label")}:</span>
-                <span className="font-semibold text-wing-ink">{checkin.weightKg} {t("kg_label")}</span>
-              </div>
-            )}
-
             {/* Workout */}
             {checkin.workout?.done && (
               <div className="bg-green-50 rounded-2xl px-4 py-3 space-y-1">
