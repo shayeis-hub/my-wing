@@ -35,7 +35,7 @@ export function makeFs() {
   };
   const firestore: any = () => ({
     doc: docRef, collection: colRef,
-    runTransaction: async (fn: any) => fn({ get: (r: any) => r.get(), set: (r: any, d: any) => r.set(d) }),
+    runTransaction: async (fn: any) => fn({ get: (r: any) => r.get(), set: (r: any, d: any) => r.set(d), delete: (r: any) => r.delete() }),
   });
   firestore.FieldPath = { documentId: () => ({ __docId: true }) };
   firestore.FieldValue = { serverTimestamp: () => "TS", delete: () => "DEL" };
