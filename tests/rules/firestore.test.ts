@@ -88,6 +88,28 @@ describe("config/limits is not client accessible", () => {
   });
 });
 
+describe("M3 club preferences / consent log are server-only", () => {
+  it("the owner can neither read nor write clubPrefs or consents; others neither", async () => {
+    for (const p of ["users/alice/clubPrefs/main", "users/alice/consents/c1"]) {
+      await assertFails(getDoc(doc(as("alice"), p)));
+      await assertFails(setDoc(doc(as("alice"), p), { revision: 1 }));
+      await assertFails(setDoc(doc(as("mallory"), p), { revision: 1 }));
+    }
+  });
+});
+
+describe("M4 personal tracking collections are server-only", () => {
+  it("neither the owner nor anyone else can read or write them from a client", async () => {
+    for (const c of ["trackMeals", "trackCheckins", "trackWeights", "trackActivity"]) {
+      const p = `users/alice/${c}/x1`;
+      await assertFails(getDoc(doc(as("alice"), p)));
+      await assertFails(setDoc(doc(as("alice"), p), { weightKg: 70 }));
+      await assertFails(getDoc(doc(as("bob"), p)));
+      await assertFails(setDoc(doc(as("bob"), p), { weightKg: 70 }));
+    }
+  });
+});
+
 describe("S-13 step 1: weight logs are private (direct Firebase SDK access)", () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {

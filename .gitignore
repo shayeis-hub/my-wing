@@ -53,3 +53,7 @@ ios/App/App/GoogleService-Info.plist.bak
 firestore-debug.log
 ui-debug.log
 storage-debug.log
+
+# Vercel CLI temp env (contains tokens)
+.env.vercel.tmp
+.env*.tmp
