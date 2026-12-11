@@ -33,6 +33,7 @@ async function publish(id: string, revision: number) { as("admin1"); const { POS
 const grantMember = async (uid: string, active = true, until?: string) => { as("admin1"); const { POST } = await grants(); return POST(req("POST", { uid, type: "membership", active, until })); };
 
 beforeEach(() => {
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "wingpact-staging-9d2"; delete process.env.VERCEL_ENV;
   st.fs = makeFs();
   for (const [u, role] of [["admin1", "admin"], ["alice", undefined], ["bob", undefined]] as const) st.fs.data.set(`users/${u}`, role ? { role } : {});
   as("admin1");
@@ -215,5 +216,20 @@ describe("personal course progress (users/{uid}/courseProgress)", () => {
     expect((await put(req("PUT", { completed: "x", revision: 0 }), ctx({ courseId: id }))).status).toBe(400);
     as(null);
     expect((await put(req("PUT", { completed: [], revision: 0 }), ctx({ courseId: id }))).status).toBe(401);
+  });
+});
+
+describe("temporary grants are Staging-only", () => {
+  const call = async () => { as("admin1"); const { POST } = await grants(); return POST(req("POST", { uid: "alice", type: "membership", active: true })); };
+  it("404 on Production project, on VERCEL_ENV=production, and on an unknown project; 200 on Staging", async () => {
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "my-wing-46c77";
+    expect((await call()).status).toBe(404);
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "wingpact-staging-9d2"; process.env.VERCEL_ENV = "production";
+    expect((await call()).status).toBe(404);
+    delete process.env.VERCEL_ENV; delete process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    expect((await call()).status).toBe(404);
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "wingpact-staging-9d2";
+    expect((await call()).status).toBe(200);
+    expect([...st.fs.data.keys()].filter((k) => k.includes("clubMembership")).length).toBe(1);
   });
 });

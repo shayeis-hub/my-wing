@@ -134,6 +134,16 @@ export function withAdmin(req: Request, fn: (uid: string, requestId: string) => 
     return fn(uid, requestId);
   });
 }
+/**
+ * The temporary membership/purchase grant endpoint exists for Staging tests only (no billing yet).
+ * Default deny: it is available only on the Staging Firebase project or against the local emulator, never in Production.
+ */
+export const STAGING_PROJECT_ID = "wingpact-staging-9d2";
+export function testGrantsAllowed(): boolean {
+  if (process.env.VERCEL_ENV === "production") return false;
+  if (process.env.FIRESTORE_EMULATOR_HOST) return true;
+  return process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === STAGING_PROJECT_ID;
+}
 export const nowIso = () => new Date().toISOString();
 export const audit = (db: FirebaseFirestore.Firestore, by: string, action: string, target: Record<string, unknown>, requestId: string) =>
   db.collection("contentAudit").doc().set({ by, action, target, requestId, at: nowIso() });

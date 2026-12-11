@@ -1,7 +1,7 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
-import { audit, nowIso, validId, withAdmin } from "@/lib/server/v1/content";
+import { audit, nowIso, testGrantsAllowed, validId, withAdmin } from "@/lib/server/v1/content";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -14,6 +14,7 @@ export const OPTIONS = (req: Request) => preflight(req);
  */
 export async function POST(req: Request) {
   return withAdmin(req, async (by, requestId) => {
+    if (!testGrantsAllowed()) return fail(req, 404, "not_found", "Not found", requestId);
     if (!(await allowRate(`v1grants:${by}`, 30, 60))) return fail(req, 429, "rate_limited", "Too many requests", requestId);
     let b: any;
     try { b = await req.json(); } catch { return fail(req, 400, "bad_request", "Invalid JSON", requestId); }
