@@ -13,4 +13,5 @@ if (t.status === 0) t = spawnSync('node', ['tests/e2e/sessions-e2e.mjs'], {env, 
 if (t.status === 0) t = spawnSync('node', ['tests/e2e/challenges-e2e.mjs'], {env, stdio: 'inherit'});
 if (t.status === 0) t = spawnSync('node', ['tests/e2e/onboarding-e2e.mjs'], {env, stdio: 'inherit'});
 if (t.status === 0) t = spawnSync('node', ['tests/e2e/weight-e2e.mjs'], {env, stdio: 'inherit'});
+if (t.status === 0) t = spawnSync('node', ['tests/e2e/coaching-e2e.mjs'], {env, stdio: 'inherit'});
 stop(); process.exit(t.status ?? 1);

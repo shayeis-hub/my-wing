@@ -10,7 +10,10 @@ describe("personal tracking cannot be used to bypass commercial limits or paid A
     expect(files.length).toBeGreaterThan(8);
     for (const f of files) {
       const src = readFileSync(f, "utf8");
-      expect(src, f).not.toMatch(/lib\/ai\/|anthropic|claude|analyzeMeal|generatePersonalDaySummary|reserveUsage|releaseUsage|makeRefund|dailyUsage/i);
+      // Club coaching has its own provider boundary and its own counter (field "clubCoachAi", covered in v1-coaching.test.ts);
+      // it is still barred from the meal-analysis AI code and the paid SDK like every other v1 file.
+      const coaching = /\/coaching/.test(f.replace(/\\/g, "/"));
+      expect(src, f).not.toMatch(coaching ? /lib\/ai\/|anthropic|analyzeMeal|generatePersonalDaySummary/i : /lib\/ai\/|anthropic|claude|analyzeMeal|generatePersonalDaySummary|reserveUsage|releaseUsage|makeRefund|dailyUsage/i);
     }
   });
   it("it does not grant or read entitlements either: ownership of data is not an entitlement", () => {

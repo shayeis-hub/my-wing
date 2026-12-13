@@ -155,6 +155,7 @@ export async function finalizeAccountDeletion(uid: string): Promise<void> {
 
   // Derech Keva onboarding: the admin-visible status mirror (the private profile lives under users/{uid} and goes with it).
   await db.doc(`clubOnboarding/${uid}`).delete().catch(() => { /* none */ });
+  await db.doc(`clubCoaching/${uid}`).delete().catch(() => { /* none */ });
 
   await db.recursiveDelete(db.collection("users").doc(uid));
   await admin.auth().deleteUser(uid).catch((e: { code?: string }) => {
