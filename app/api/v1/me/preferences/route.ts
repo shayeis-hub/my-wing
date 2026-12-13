@@ -18,7 +18,8 @@ export async function GET(req: Request) {
   });
 }
 
-export async function PATCH(req: Request) {
+/** PATCH and PUT are the same operation (partial update guarded by `revision`); PUT exists because the portal's restricted proxy forwards only GET/POST/PUT. Nothing changes without an explicit request. */
+async function update(req: Request) {
   return withAuth(req, async (uid, requestId) => {
     if (!(await allowRate(`v1prefs:${uid}`, 30, 60))) return fail(req, 429, "rate_limited", "Too many requests", requestId);
     let body: unknown;
@@ -53,3 +54,5 @@ export async function PATCH(req: Request) {
     return json(req, 200, { ...result.next, requestId }, requestId);
   });
 }
+export const PATCH = update;
+export const PUT = update;
