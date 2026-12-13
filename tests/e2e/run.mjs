@@ -8,5 +8,6 @@ const stop = () => spawnSync('taskkill', ['/PID', String(srv.pid), '/T', '/F'], 
 let up = false;
 for (let i = 0; i < 90 && !up; i++) { await new Promise((r) => setTimeout(r, 2000)); try { const r = await fetch('http://127.0.0.1:3001/api/v1/content'); up = r.status === 401; } catch {} }
 if (!up) { console.log('API did not start'); stop(); process.exit(2); }
-const t = spawnSync('node', ['tests/e2e/content-e2e.mjs'], {env, stdio: 'inherit'});
+let t = spawnSync('node', ['tests/e2e/content-e2e.mjs'], {env, stdio: 'inherit'});
+if (t.status === 0) t = spawnSync('node', ['tests/e2e/sessions-e2e.mjs'], {env, stdio: 'inherit'});
 stop(); process.exit(t.status ?? 1);
