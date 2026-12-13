@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/Switch";
 import {
   saveCheckin, getOwnWeightForDate, getTodayCheckin, getWingCheckins, getWingSteps, addEncouragement, saveWeightLog, updateUserWeight, getUserTodayMeals, toggleCheckinReaction,
 } from "@/lib/firebase/firestore";
+import { WeightPartialSaveError } from "@/lib/utils/personalWeight";
 import { Reactions } from "@/components/ui/Reactions";
 import toast from "react-hot-toast";
 import { format } from "date-fns";
@@ -214,7 +215,10 @@ function CheckinPageInner() {
         try {
           await saveWeightLog(user.wingId, { userId: firebaseUser.uid, userName: user.displayName, date: selectedDate, weightKg: weightNum });
           await updateUserWeight(firebaseUser.uid, weightNum);
-        } catch { /* non-critical */ }
+        } catch (e) {
+          // Dual-write only (flag off never throws this): the wing copy is saved, the personal copy will be retried. Tell the user, never silent.
+          if (e instanceof WeightPartialSaveError) { toast.error(t("checkin_weight_personal_pending") as string); await updateUserWeight(firebaseUser.uid, weightNum).catch(() => {}); }
+        }
       }
 
       setAutosaveState("saved");
@@ -260,7 +264,10 @@ function CheckinPageInner() {
         try {
           await saveWeightLog(user.wingId, { userId: firebaseUser.uid, userName: user.displayName, date: selectedDate, weightKg: weightNum });
           await updateUserWeight(firebaseUser.uid, weightNum);
-        } catch { /* non-critical */ }
+        } catch (e) {
+          // Dual-write only (flag off never throws this): the wing copy is saved, the personal copy will be retried. Tell the user, never silent.
+          if (e instanceof WeightPartialSaveError) { toast.error(t("checkin_weight_personal_pending") as string); await updateUserWeight(firebaseUser.uid, weightNum).catch(() => {}); }
+        }
       }
 
 

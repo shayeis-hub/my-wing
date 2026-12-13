@@ -563,6 +563,7 @@ export const T = {
 
     // Checkin extras
     checkin_save_error: "שגיאה בשמירה",
+    checkin_weight_personal_pending: "המשקל נשמר. ההעתק האישי יישמר בניסיון הבא.",
     checkin_summary_created: "סיכום היום נוצר! ✨",
     checkin_summary_error: "שגיאה ביצירת הסיכום",
     checkin_summary_busy: "Claude עמוס כרגע, נסה שוב בעוד כמה שניות",
@@ -1253,6 +1254,7 @@ export const T = {
 
     // Checkin extras
     checkin_save_error: "Save failed",
+    checkin_weight_personal_pending: "Weight saved. Your personal copy will sync on the next try.",
     checkin_summary_created: "Day summary created! ✨",
     checkin_summary_error: "Failed to create summary",
     checkin_summary_busy: "Claude is busy, try again in a few seconds",
