@@ -100,14 +100,35 @@ export async function isAdminUid(uid: string): Promise<boolean> {
   return s.exists && (s.data() as { role?: string }).role === "admin";
 }
 
-async function membershipActive(uid: string, nowMs: number): Promise<boolean> {
-  const s = await admin.firestore().doc(`users/${uid}/clubMembership/main`).get();
-  if (!s.exists) return false;
-  const d = s.data() as { status?: string; until?: string | null };
-  if (d.status !== "active") return false;
+/** One definition of "an active membership grant", used by canAccess and by the admin roster. */
+export function membershipGrantActive(d: { status?: string; until?: string | null } | undefined, nowMs: number): boolean {
+  if (!d || d.status !== "active") return false;
   if (!d.until) return true;
   const t = Date.parse(d.until);
   return Number.isFinite(t) && t > nowMs;
+}
+
+async function membershipActive(uid: string, nowMs: number): Promise<boolean> {
+  const s = await admin.firestore().doc(`users/${uid}/clubMembership/main`).get();
+  return s.exists && membershipGrantActive(s.data() as { status?: string; until?: string | null }, nowMs);
+}
+
+export const MEMBER_ROSTER_LIMIT = 1000;
+/**
+ * Uids of members with an ACTIVE membership grant, read only from the membership grant documents themselves
+ * (collection group "clubMembership", no filter, so no index is needed; bounded by MEMBER_ROSTER_LIMIT).
+ * It never lists the users collection. When the real entitlements contract replaces the stand-in grant, this is
+ * the one function to re-point (same source as membershipActive above).
+ */
+export async function listActiveMemberUids(nowMs = Date.now()): Promise<{ uids: string[]; truncated: boolean }> {
+  getAdminApp();
+  const snap = await admin.firestore().collectionGroup("clubMembership").limit(MEMBER_ROSTER_LIMIT + 1).get();
+  const uids: string[] = [];
+  for (const d of snap.docs.slice(0, MEMBER_ROSTER_LIMIT)) {
+    const m = /^users\/([^/]+)\/clubMembership\/main$/.exec(d.ref.path);
+    if (m && membershipGrantActive(d.data() as any, nowMs)) uids.push(m[1]);
+  }
+  return { uids, truncated: snap.docs.length > MEMBER_ROSTER_LIMIT };
 }
 
 /** The single authorization decision for reading a PUBLISHED item. Deny by default. */

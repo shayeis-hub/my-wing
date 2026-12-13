@@ -117,8 +117,8 @@ describe("privacy", () => {
     expect(bob.j.profile.age).toBeNull();
     as("admin1");
     const a = await (await (await aOnb()).GET(req("GET"))).json();
-    expect(a.items).toHaveLength(1);
-    expect(a.items[0]).toMatchObject({ uid: "alice", displayName: "alice", status: "in_progress", doneCount: 3 });
+    expect(a.items.map((x: any) => x.uid).sort()).toEqual(["alice", "bob"]);
+    expect(a.items.find((x: any) => x.uid === "alice")).toMatchObject({ displayName: "alice", status: "in_progress", doneCount: 3 });
     expect(JSON.stringify(a)).not.toMatch(/חיפה|סוד אישי|אישה|"age":|"goal":|"region":|"gender":|"values":/);
     // the mirror document holds no profile values at all
     expect(Object.keys(st.fs.data.get("clubOnboarding/alice")).sort()).toEqual(["completedAt", "displayName", "doneCount", "parts", "startedAt", "updatedAt"]);
@@ -131,5 +131,63 @@ describe("privacy", () => {
     await put("alice", { step: "basics", values: { age: 30 } }); await get("alice");
     st.fs.firestore = orig;
     expect(reads.filter((p) => /weight|mood|notes|meals|tracking|wing|checkins/i.test(p))).toEqual([]);
+  });
+});
+
+describe("admin roster of entitled members", () => {
+  const roster = async () => { as("admin1"); const r = await (await aOnb()).GET(req("GET")); return { r, j: await r.json() }; };
+  it("lists every entitled member including those who have not started, and nobody else", async () => {
+    await member("alice"); await member("bob");
+    await put("alice", { step: "basics", values: { age: 41 } });
+    st.fs.data.set("users/dora", { displayName: "dora" });                       // a user with no membership
+    st.fs.data.set("users/eli", { displayName: "eli" });
+    st.fs.data.set("users/eli/clubMembership/main", { status: "revoked", until: null });            // revoked
+    st.fs.data.set("users/fay", { displayName: "fay" });
+    st.fs.data.set("users/fay/clubMembership/main", { status: "active", until: "2020-01-01T00:00:00.000Z" }); // expired
+    st.fs.data.set("clubOnboarding/eli", { displayName: "eli", parts: [true, false, false, false, false, false], startedAt: "2026-12-01T00:00:00.000Z", completedAt: null, updatedAt: "2026-12-01T00:00:00.000Z" }); // started, then lost membership
+    const { r, j } = await roster();
+    expect(r.status).toBe(200);
+    expect(j.items.map((x: any) => x.uid).sort()).toEqual(["alice", "bob"]);
+    expect(j.items.find((x: any) => x.uid === "bob")).toMatchObject({ displayName: "bob", status: "not_started", doneCount: 0, total: 6, completedAt: null });
+    expect(j.items.find((x: any) => x.uid === "alice").status).toBe("in_progress");
+    expect(j.summary).toEqual({ total: 2, notStarted: 1, inProgress: 1, completed: 0 });
+    expect(j.truncated).toBe(false);
+  });
+  it("completed members show their completion date; sort puts in-progress first", async () => {
+    await member("alice"); await member("bob"); await member("cara");
+    await put("bob", { complete: true });
+    await put("alice", { step: "goals", values: { goal: "x" } });
+    const { j } = await roster();
+    expect(j.items.map((x: any) => x.status)).toEqual(["in_progress", "not_started", "completed"]);
+    expect(j.items[2].completedAt).toMatch(/^20/);
+  });
+  it("exposes operational fields only: no profile, sharing preferences or wing data", async () => {
+    await member("alice");
+    await put("alice", { step: "basics", values: { age: 41, gender: "אישה" } });
+    await put("alice", { step: "region", values: { region: "חיפה" } });
+    st.fs.data.set("users/alice/clubPrefs/main", { sharing: { shareName: true, shareMeals: true }, revision: 3 });
+    st.fs.data.set("users/alice/wingMembership", { wingId: "w-secret" });
+    const { j } = await roster();
+    expect(Object.keys(j.items[0]).sort()).toEqual(["completedAt", "displayName", "doneCount", "startedAt", "status", "steps", "total", "uid", "updatedAt"]);
+    expect(JSON.stringify(j)).not.toMatch(/חיפה|אישה|"age":|"gender":|"region":|"goal":|shareName|shareMeals|sharePhotos|"sharing":|w-secret|wingId/i);
+  });
+  it("only admins: anonymous 401, member 403, and a client-sent entitlement claim changes nothing", async () => {
+    await member("alice");
+    as(null); expect((await (await aOnb()).GET(req("GET"))).status).toBe(401);
+    as("alice");
+    const r = await (await aOnb()).GET(new Request("http://x/api?role=admin&entitled=1", { method: "GET", headers: { "x-role": "admin", "x-entitled": "true" } }));
+    expect(r.status).toBe(403);
+    expect(JSON.stringify(await r.json())).not.toContain("bob");
+  });
+  it("reads only membership grants plus the roster's own status/name documents, never the users collection or tracking data", async () => {
+    await member("alice"); await member("bob");
+    const paths: string[] = [];
+    const orig = st.fs.firestore;
+    st.fs.firestore = () => { const f: any = orig(); const doc = f.doc.bind(f), col = f.collection.bind(f), grp = f.collectionGroup.bind(f); f.doc = (p: string) => { paths.push("doc:" + p); return doc(p); }; f.collection = (p: string) => { paths.push("col:" + p); return col(p); }; f.collectionGroup = (p: string) => { paths.push("group:" + p); return grp(p); }; return f; };
+    await roster();
+    st.fs.firestore = orig;
+    expect(paths.filter((p) => p.startsWith("col:") || p.startsWith("group:"))).toEqual(["group:clubMembership"]);
+    expect(paths.filter((p) => p.startsWith("doc:") && !/^doc:(clubOnboarding|users)\/[^/]+$/.test(p) && !/^doc:users\/admin1/.test(p))).toEqual([]);
+    expect(paths.some((p) => /weight|mood|notes|meals|wing|checkins|clubProfile|clubPrefs/i.test(p))).toBe(false);
   });
 });
