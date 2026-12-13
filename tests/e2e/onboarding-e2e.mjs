@@ -62,6 +62,17 @@ ok((await call(M, 'GET', '/admin/onboarding')).s === 403, 'member cannot read th
 const mirror = (await db.doc(`clubOnboarding/${M.uid}`).get()).data();
 ok(!JSON.stringify(mirror).includes('לרוץ') && !('values' in mirror), 'status mirror holds no profile values');
 
+// sharing via PUT /me/preferences: default share-nothing, explicit save, isolation between members
+const p0 = (await call(M2, 'GET', '/me/preferences')).j;
+ok(Object.values(p0.sharing).every((v) => v === false) && p0.revision === 0, 'preferences default to share nothing');
+await call(M2, 'PUT', '/me/onboarding', {step: 'sharing', values: {}});
+ok((await call(M2, 'GET', '/me/preferences')).j.revision === 0, 'finishing the sharing step alone changes no preference');
+const p1 = await call(M2, 'PUT', '/me/preferences', {revision: 0, sharing: {shareProgress: true}});
+ok(p1.s === 200 && p1.j.sharing.shareProgress === true && p1.j.revision === 1, 'explicit PUT updates sharing');
+ok((await call(M, 'GET', '/me/preferences')).j.sharing.shareProgress === false, 'another member keeps the default');
+ok((await call(M, 'PUT', '/me/preferences', {revision: 0, uid: M2.uid, sharing: {shareName: true}})).s !== 0 && (await call(M2, 'GET', '/me/preferences')).j.sharing.shareName === false, 'a member cannot write into another member preferences');
+ok((await call(M2, 'PUT', '/me/preferences', {revision: 0, sharing: {shareName: true}})).s === 409, 'stale revision is refused');
+ok((await call(null, 'PUT', '/me/preferences', {revision: 1, sharing: {shareName: true}})).s === 401, 'anonymous PUT is refused');
 // independence from tracking data
 ok(!(await db.collection(`users/${M.uid}/weights`).limit(1).get()).size, 'no tracking documents were created or needed');
 console.log(fails.length ? `\n${fails.length} FAILED, ${pass} passed` : `\nALL ${pass} onboarding e2e checks passed`);
