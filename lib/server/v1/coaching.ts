@@ -62,9 +62,12 @@ function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Autho
   tx.set(threadRef(uid), t);
   return t;
 }
-async function writeMirror(tx: Tx, uid: string, t: Thread, extra: Record<string, unknown>) {
+/** Firestore transactions need every read BEFORE the first write: read the mirror up front, write it with writeMirror. */
+async function readMirror(tx: Tx, uid: string): Promise<any> {
   const cur = await tx.get(mirrorRef(uid));
-  const prev = cur.exists ? (cur.data() as any) : {};
+  return cur.exists ? (cur.data() as any) : {};
+}
+function writeMirror(tx: Tx, uid: string, t: Thread, prev: any, extra: Record<string, unknown>) {
   tx.set(mirrorRef(uid), { displayName: prev.displayName ?? null, lastMessageAt: prev.lastMessageAt ?? null, lastMemberAt: prev.lastMemberAt ?? null, awaitingStaff: !!prev.awaitingStaff, ...extra, mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
 }
 async function displayName(uid: string): Promise<string | null> {
@@ -96,8 +99,10 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (existing.exists) return { replay: true as const };
     const ts = await tx.get(threadRef(uid));
     const t = ts.exists ? (ts.data() as Thread) : fresh(at);
+    const prev = await readMirror(tx, uid);
+    const name = await displayName(uid);
     writeMsg(tx, uid, t, id, { author: "member", text }, at);
-    await writeMirror(tx, uid, t, { displayName: await displayName(uid), lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
+    writeMirror(tx, uid, t, prev, { displayName: name, lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
     return { replay: false as const, mode: t.mode, epoch: t.epoch };
   });
   if (started.replay) return { replay: true, aiDelivered: false };
@@ -132,9 +137,10 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (ex.exists) return true; // already delivered by an earlier attempt: never twice
     const t = ts.exists ? (ts.data() as Thread) : fresh(nowIso());
     if (t.mode !== "ai" || t.epoch !== started.epoch) return false; // staff took over (or the member asked for a human) meanwhile
+    const prev = await readMirror(tx, uid);
     const now = nowIso();
     writeMsg(tx, uid, t, aid, { author: "ai", text: out.text, sourceIds: out.sourceIds }, now);
-    await writeMirror(tx, uid, t, { lastMessageAt: now });
+    writeMirror(tx, uid, t, prev, { lastMessageAt: now });
     return true;
   });
   if (!delivered) await refund();
@@ -150,6 +156,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
     const ts = await tx.get(threadRef(uid));
     const at = nowIso();
     const t = ts.exists ? (ts.data() as Thread) : fresh(at);
+    const prev = await readMirror(tx, uid);
     const sys = (text: string) => writeMsg(tx, uid, t, "s_" + t.seq + "_" + t.epoch + "_" + action, { author: "system", text }, at);
     const bump = () => { t.epoch += 1; t.updatedAt = at; };
     let changed = true;
@@ -166,7 +173,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר החכם."); }
       else changed = false;
     }
-    if (changed) { tx.set(threadRef(uid), t); await writeMirror(tx, uid, t, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : {}); }
+    if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : {}); }
     return { ok: true as const, thread: t, changed };
   });
 }
@@ -181,9 +188,10 @@ export async function staffMessage(uid: string, actor: { uid: string; name: stri
     const t = ts.exists ? (ts.data() as Thread) : null;
     if (!t || t.mode !== "human" || t.assignedTo !== actor.uid) return { ok: false as const, code: "not_assigned" as const };
     if ((await tx.get(msgRef(uid, id))).exists) return { ok: true as const, replay: true };
+    const prev = await readMirror(tx, uid);
     const at = nowIso();
     writeMsg(tx, uid, t, id, { author: "staff", text, by: actor.name ?? "הצוות" }, at);
-    await writeMirror(tx, uid, t, { lastMessageAt: at, awaitingStaff: false });
+    writeMirror(tx, uid, t, prev, { lastMessageAt: at, awaitingStaff: false });
     return { ok: true as const, replay: false };
   });
 }
