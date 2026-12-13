@@ -2,7 +2,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { nowIso, withAdmin } from "@/lib/server/v1/content";
-import { attendeesOf, parseSession, phaseOf, startsAtMs } from "@/lib/server/v1/sessions";
+import { adminView, attendeesOf, parseSession, phaseOf, startsAtMs } from "@/lib/server/v1/sessions";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -34,7 +34,6 @@ export async function POST(req: Request) {
     const now = nowIso();
     const doc = { ...p.v, status: "טיוטה", revision: 1, attendeeIds: [], recordingContentId: null, reminderOffsetsMin: [1440, 60], createdAt: now, updatedAt: now, createdBy: uid, publishedAt: null };
     await ref.set(doc);
-    const { attendeeIds, ...out } = doc;
-    return json(req, 201, { id: ref.id, ...out, registeredCount: 0, requestId }, requestId);
+    return json(req, 201, { ...adminView(ref.id, doc), requestId }, requestId);
   });
 }

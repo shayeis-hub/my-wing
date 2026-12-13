@@ -2,7 +2,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { nowIso, validId, withAdmin } from "@/lib/server/v1/content";
-import { attendeesOf, parseSession, sessionRef } from "@/lib/server/v1/sessions";
+import { adminView, attendeesOf, parseSession, sessionRef } from "@/lib/server/v1/sessions";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -15,11 +15,11 @@ export async function GET(req: Request, ctx: Ctx) {
     if (!validId(id)) return fail(req, 404, "not_found", "Not found", requestId);
     const s = await sessionRef(id).get();
     if (!s.exists) return fail(req, 404, "not_found", "Not found", requestId);
-    const { attendeeIds, ...rest } = s.data() as any;
-    const ids = attendeesOf({ attendeeIds });
+    const data = s.data() as any;
+    const ids = attendeesOf(data);
     const db = admin.firestore();
     const names = await Promise.all(ids.map(async (u) => { const d = await db.doc(`users/${u}`).get(); return { uid: u, name: (d.data() as any)?.displayName ?? "" }; }));
-    return json(req, 200, { id, ...rest, registeredCount: ids.length, attendees: names, requestId }, requestId);
+    return json(req, 200, { ...adminView(id, data), attendees: names, requestId }, requestId);
   });
 }
 
@@ -52,7 +52,6 @@ export async function PUT(req: Request, ctx: Ctx) {
     if ("conflict" in out) return fail(req, 409, "revision_conflict", `Current revision is ${out.conflict}`, requestId);
     if ("tooSmall" in out) return fail(req, 422, "capacity_below_registered", `${out.tooSmall} members are already registered`, requestId);
     if ("invalid" in out) return fail(req, 422, "not_publishable", String(out.invalid), requestId);
-    const { attendeeIds, ...rest } = out.next as any;
-    return json(req, 200, { id, ...rest, registeredCount: attendeesOf({ attendeeIds }).length, requestId }, requestId);
+    return json(req, 200, { ...adminView(id, out.next), requestId }, requestId);
   });
 }

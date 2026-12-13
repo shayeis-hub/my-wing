@@ -122,3 +122,9 @@ export async function memberView(uid: string, adminFlag: boolean, id: string, s:
     recording,
   };
 }
+
+/** Admin-facing view: everything except the raw attendee ids, plus derived fields. */
+export function adminView(id: string, s: any, nowMs = Date.now()) {
+  const { attendeeIds, ...rest } = s;
+  return { id, ...rest, registeredCount: attendeesOf({ attendeeIds }).length, phase: phaseOf(s, nowMs), startsAt: new Date(startsAtMs(s)).toISOString() };
+}

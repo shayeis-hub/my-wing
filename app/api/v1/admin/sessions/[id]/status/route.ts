@@ -2,7 +2,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { audit, nowIso, validId, withAdmin } from "@/lib/server/v1/content";
-import { attendeesOf, parseSession, sessionPublishProblem, sessionRef } from "@/lib/server/v1/sessions";
+import { adminView, attendeesOf, parseSession, sessionPublishProblem, sessionRef } from "@/lib/server/v1/sessions";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -55,7 +55,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if ("state" in out) return fail(req, 409, "invalid_state", String(out.state), requestId);
     if ("invalid" in out) return fail(req, 422, "not_publishable", String(out.invalid), requestId);
     await audit(db, uid, `session.${action}`, { sessionId: id }, requestId);
-    const { attendeeIds, ...rest } = out.next as any;
-    return json(req, 200, { id, ...rest, registeredCount: attendeesOf({ attendeeIds }).length, requestId }, requestId);
+    return json(req, 200, { ...adminView(id, out.next), requestId }, requestId);
   });
 }
