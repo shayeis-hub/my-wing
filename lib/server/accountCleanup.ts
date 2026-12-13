@@ -153,6 +153,9 @@ export async function finalizeAccountDeletion(uid: string): Promise<void> {
   const parts = await db.collection("users").doc(uid).collection("challengeParticipation").get();
   await commitInChunks(db, parts.docs.map((d) => (batch: FirebaseFirestore.WriteBatch) => batch.set(db.doc(`clubChallenges/${d.id}`), { joinedCount: admin.firestore.FieldValue.increment(-1) }, { merge: true })));
 
+  // Derech Keva onboarding: the admin-visible status mirror (the private profile lives under users/{uid} and goes with it).
+  await db.doc(`clubOnboarding/${uid}`).delete().catch(() => { /* none */ });
+
   await db.recursiveDelete(db.collection("users").doc(uid));
   await admin.auth().deleteUser(uid).catch((e: { code?: string }) => {
     if (e?.code !== "auth/user-not-found") throw e;
