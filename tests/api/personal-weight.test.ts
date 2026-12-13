@@ -21,10 +21,10 @@ const entry = (o: Partial<{ userId: string; date: string; weightKg: number }> = 
 
 describe("flag", () => {
   it("is off unless the build sets exactly 1", () => {
-    expect(dualWriteEnabled({})).toBe(false);
-    expect(dualWriteEnabled({ NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE: "0" })).toBe(false);
-    expect(dualWriteEnabled({ NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE: "true" })).toBe(false);
-    expect(dualWriteEnabled({ NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE: "1" })).toBe(true);
+    expect(dualWriteEnabled(undefined)).toBe(false);
+    expect(dualWriteEnabled("0")).toBe(false);
+    expect(dualWriteEnabled("true")).toBe(false);
+    expect(dualWriteEnabled("1")).toBe(true);
   });
   it("flag off: only the legacy write runs; the personal API is never called and nothing is stashed", async () => {
     const p = mkPersonal(), store = new MemStore(); let legacy = 0;
@@ -132,5 +132,14 @@ describe("history merge", () => {
   it("personal records carry the owner uid only and no wing or display data", () => {
     const w = toWeightLog(personal("2027-02-10", 80, "2027-02-10T08:00:00Z"), "alice");
     expect(w).toMatchObject({ userId: "alice", userName: "", date: "2027-02-10", weightKg: 80 });
+  });
+});
+
+import { readFileSync } from "node:fs";
+describe("browser-bundle safety", () => {
+  it("the flag is read through the literal process.env.NEXT_PUBLIC_ property (the only form Next.js inlines for the browser)", () => {
+    const src = readFileSync("lib/utils/personalWeight.ts", "utf8");
+    expect(src).toContain("process.env.NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE");
+    expect(src).not.toMatch(/=\s*process\.env\s*\)/);
   });
 });

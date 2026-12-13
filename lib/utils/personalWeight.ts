@@ -3,8 +3,9 @@
 // NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE=1; with the flag off nothing here is called and no /api/v1 request is made.
 import type { WeightLog } from "@/types";
 
-export const dualWriteEnabled = (env: Record<string, string | undefined> = process.env): boolean =>
-  env.NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE === "1";
+// The default MUST read the literal `process.env.NEXT_PUBLIC_...` property: Next.js inlines only that exact form into the
+// browser bundle (passing the whole `process.env` object yields an empty shim in the browser, i.e. the flag could never turn on).
+export const dualWriteEnabled = (flag: string | undefined = process.env.NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE): boolean => flag === "1";
 
 /**
  * Stable record id: the same id the M4 migration plan would produce for this legacy document
