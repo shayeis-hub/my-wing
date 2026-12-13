@@ -59,6 +59,17 @@ const adm = (await call(A, 'GET', '/admin/onboarding')).j;
 const row = adm.items.find((x) => x.uid === M.uid);
 ok(row && row.status === 'completed' && !/לרוץ|"age":|"goal":|"gender":/.test(JSON.stringify(adm)), 'admin sees status and counts only, no profile values');
 ok((await call(M, 'GET', '/admin/onboarding')).s === 403, 'member cannot read the admin status list');
+// roster: entitled members only, including those who have not started
+const roster = (await call(A, 'GET', '/admin/onboarding')).j;
+const ids = roster.items.map((x) => x.uid);
+ok(ids.includes(M.uid) && ids.includes(M2.uid) && !ids.includes(G.uid) && !ids.includes(A.uid), 'roster has the entitled members and not the guest');
+ok(roster.summary.total === roster.items.length && roster.summary.total >= 2, 'summary total matches the roster');
+await call(A, 'POST', '/admin/grants', {uid: G.uid, type: 'membership', active: true});
+const r2 = (await call(A, 'GET', '/admin/onboarding')).j;
+ok(r2.items.find((x) => x.uid === G.uid)?.status === 'not_started', 'a newly entitled member appears as not_started without any action of their own');
+await call(A, 'POST', '/admin/grants', {uid: G.uid, type: 'membership', active: false});
+ok(!(await call(A, 'GET', '/admin/onboarding')).j.items.some((x) => x.uid === G.uid), 'revoking the membership removes them from the roster');
+ok(!/"age":|"goal":|"gender":|"region":|shareName|shareMeals|sharePhotos|"sharing":|wingId/i.test(JSON.stringify(r2)), 'roster has no profile, sharing or wing data');
 const mirror = (await db.doc(`clubOnboarding/${M.uid}`).get()).data();
 ok(!JSON.stringify(mirror).includes('לרוץ') && !('values' in mirror), 'status mirror holds no profile values');
 

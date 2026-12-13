@@ -15,3 +15,7 @@ Steps (same six parts as the portal): basics (age, gender), goals (goal), routin
 | `GET /admin/onboarding` | `{summary:{inProgress,completed}, items:[{uid, displayName, status, doneCount, steps[{id,done}], startedAt, completedAt}]}` |
 
 `suggestions` (entitlement-checked): first the best content for the stated goal (keyword to topic, then kind order guide > article), then the next published session, then an open challenge. Each has `kind`, `id`, `title`, `reason`, `screen` (content / events / challenges).
+
+
+## Admin roster (GET /api/v1/admin/onboarding)
+Lists every ENTITLED member (active membership grant, same rule as `canAccess`) with journey status, including `not_started`. Source: collection group `clubMembership` (no filter, no index, capped at 1000, `truncated` flag), never the users collection. Fields: uid, displayName, status, doneCount, total, steps flags, startedAt, completedAt, updatedAt. Response also has `summary {total, notStarted, inProgress, completed}`. Members who lost entitlement are not listed. Admin only. When the real entitlements contract replaces the stand-in grant, re-point `listActiveMemberUids` in `lib/server/v1/content.ts`.

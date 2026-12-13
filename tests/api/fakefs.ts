@@ -9,9 +9,9 @@ export function makeFs() {
     set: async (d: any) => { data.set(path, structuredClone(d)); },
     delete: async () => { data.delete(path); },
   });
-  const snap = (path: string): any => ({ id: idOf(path), exists: data.has(path), data: () => (data.has(path) ? structuredClone(data.get(path)) : undefined), get: (f: string) => data.get(path)?.[f] });
+  const snap = (path: string): any => ({ id: idOf(path), ref: { path }, exists: data.has(path), data: () => (data.has(path) ? structuredClone(data.get(path)) : undefined), get: (f: string) => data.get(path)?.[f] });
   let auto = 0;
-  const colRef = (path: string): any => {
+  const colRef = (path: string, group = false): any => {
     const state: { order: [string, "asc" | "desc"][]; wh: [string, string, any][]; after?: any[]; lim?: number } = { order: [], wh: [] };
     const q: any = {
       doc: (id?: string) => docRef(`${path}/${id ?? "auto" + ++auto}`),
@@ -20,7 +20,7 @@ export function makeFs() {
       startAfter: (...v: any[]) => { state.after = v; return q; },
       limit: (n: number) => { state.lim = n; return q; },
       get: async () => {
-        let docs = [...data.keys()].filter((k) => k.startsWith(path + "/") && !k.slice(path.length + 1).includes("/")).map((k) => ({ k, d: data.get(k) }));
+        let docs = [...data.keys()].filter((k) => (group ? k.split("/").length % 2 === 0 && k.split("/").slice(-2)[0] === path : k.startsWith(path + "/") && !k.slice(path.length + 1).includes("/"))).map((k) => ({ k, d: data.get(k) }));
         for (const [f, op, v] of state.wh) docs = docs.filter(({ d }) => (op === "==" ? d[f] === v : op === ">=" ? d[f] >= v : op === "<=" ? d[f] <= v : op === "in" ? Array.isArray(v) && v.includes(d[f]) : op === "array-contains" ? Array.isArray(d[f]) && d[f].includes(v) : true));
         const val = (x: any, f: string) => (f === "__id" ? idOf(x.k) : x.d[f]);
         docs.sort((a, b) => { for (const [f, dir] of state.order) { const c = String(val(a, f)).localeCompare(String(val(b, f))); if (c) return dir === "desc" ? -c : c; } return 0; });
@@ -34,7 +34,7 @@ export function makeFs() {
     return q;
   };
   const firestore: any = () => ({
-    doc: docRef, collection: colRef,
+    doc: docRef, collection: colRef, collectionGroup: (name: string) => colRef(name, true),
     runTransaction: async (fn: any) => fn({ get: (r: any) => r.get(), set: (r: any, d: any) => r.set(d), delete: (r: any) => r.delete() }),
   });
   firestore.FieldPath = { documentId: () => ({ __docId: true }) };
