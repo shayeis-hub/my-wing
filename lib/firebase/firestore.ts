@@ -20,6 +20,8 @@ import {
 } from "firebase/firestore";
 import type { OwnWeightHistory } from "@/lib/utils/weightHistory";
 import { mergeWeightLogs } from "@/lib/utils/weightHistory";
+import { dualWriteEnabled, fetchPersonalWeights, flushPending, saveWeightDual, type PersonalWeightItem } from "@/lib/utils/personalWeight";
+export { WeightPartialSaveError } from "@/lib/utils/personalWeight";
 import { CLIENT_BUILD } from "@/lib/clientBuild";
 import { clearDraft, clearDraftIf, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
@@ -601,15 +603,44 @@ export async function getWingSteps(
 
 // ── Weight logs ───────────────────────────────────────────────────────────────
 
+/** Authenticated call to the personal-store API (same origin). Only used when the dual-write flag is on. */
+async function personalApi(method: "GET" | "PUT", path: string, body?: unknown): Promise<any> {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Not signed in");
+  const res = await fetch(`/api/v1/me/weights${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j?.error?.message ?? j?.message ?? `HTTP ${res.status}`);
+  return j;
+}
+const putPersonalWeight = (id: string, body: { localDate: string; weightKg: number }) => personalApi("PUT", `/${encodeURIComponent(id)}`, body).then(() => undefined);
+
+/**
+ * Saves the wing weight log (unchanged) and, ONLY when NEXT_PUBLIC_PERSONAL_WEIGHT_DUAL_WRITE=1, the personal copy.
+ * With the flag off this is exactly the previous behaviour and makes no /api/v1 call. If the wing write succeeds and the
+ * personal copy fails it throws WeightPartialSaveError (never silent); the value is kept locally and retried by
+ * flushPendingWeights or by saving again (same id, upsert, no duplicate).
+ */
 export async function saveWeightLog(
   wingId: string,
   entry: { userId: string; userName: string; date: string; weightKg: number }
 ): Promise<void> {
   const id = `${entry.userId}_${entry.date}`;
-  await setDoc(doc(db, "wings", wingId, "weightLogs", id), {
-    ...entry,
-    createdAt: serverTimestamp(),
+  await saveWeightDual({
+    enabled: dualWriteEnabled(), wingId, entry,
+    legacy: async () => { await setDoc(doc(db, "wings", wingId, "weightLogs", id), { ...entry, createdAt: serverTimestamp() }); },
+    put: putPersonalWeight,
+    store: typeof window !== "undefined" ? window.localStorage : undefined,
   });
+}
+
+/** Retries personal weight copies that failed earlier (this user only). No-op when the flag is off. */
+export async function flushPendingWeights(uid: string): Promise<number> {
+  if (typeof window === "undefined" || !dualWriteEnabled()) return 0;
+  return flushPending({ enabled: true, uid, store: window.localStorage, put: putPersonalWeight });
 }
 
 /** The signed-in user's own weight for one date (weightLogs only; never the wing check-in). */
@@ -630,8 +661,13 @@ export async function getOwnWeightHistory(wingIds: (string | undefined)[], userI
   const ids = [...new Set(wingIds.filter((x): x is string => !!x))];
   let partial = false;
   const lists = await Promise.all(ids.map((w) => getWeightHistory(w, userId).catch(() => { partial = true; return [] as WeightLog[]; })));
+  // Flag on: also read the personal store (survives leaving a wing). A failure marks the history partial, never an empty success.
+  if (dualWriteEnabled()) {
+    const mine = await fetchPersonalWeights((cursor) => personalApi("GET", `?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`) as Promise<{ items: PersonalWeightItem[]; nextCursor: string | null }>, userId).catch(() => { partial = true; return [] as WeightLog[]; });
+    lists.push(mine);
+  }
   const docsRead = lists.reduce((n, l) => n + l.length, 0);
-  return { logs: mergeWeightLogs(lists.flat()), partial, queries: ids.length, docsRead };
+  return { logs: mergeWeightLogs(lists.flat()), partial, queries: ids.length + (dualWriteEnabled() ? 1 : 0), docsRead };
 }
 
 export async function getWeightHistory(
