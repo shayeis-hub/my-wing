@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
 
 /**
- * PUT /api/v1/challenges/{id}/checkins  { done: boolean, date?: "YYYY-MM-DD" }
+ * PUT /api/v1/challenges/{id}/days  { done: boolean, date?: "YYYY-MM-DD" }
  * Marks (or un-marks) the member's OWN daily action. "Today" is decided by the server in Asia/Jerusalem.
  * `date` may be today or yesterday only. Marking a day that is already marked answers 409 already_checked_in,
  * so one day can never be counted twice, also under parallel requests (single transaction on the participation doc).

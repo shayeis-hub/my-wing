@@ -21,6 +21,6 @@ Statuses: טיוטה, פורסם, סגור, ארכיון. Fields: title, descrip
 | `GET /challenges` | published challenges + closed/archived ones the caller joined; own progress only |
 | `GET /challenges/{id}` | one challenge (404 for drafts, and for closed/archived the caller did not join) |
 | `PUT /challenges/{id}/participation` `{joined}` | join (403 `not_entitled`, 409 `challenge_closed` / `challenge_ended`) or leave (deletes own progress; idempotent) |
-| `PUT /challenges/{id}/checkins` `{done, date?}` | mark/unmark today or yesterday. 409 `already_checked_in`, 403 `not_joined` / `not_entitled`, 409 `challenge_closed` / `outside_challenge` / `not_started`, 422 `date_not_allowed` |
+| `PUT /challenges/{id}/days` `{done, date?}` | mark/unmark today or yesterday. 409 `already_checked_in`, 403 `not_joined` / `not_entitled`, 409 `challenge_closed` / `outside_challenge` / `not_started`, 422 `date_not_allowed` |
 
 Member item: `joined`, `canJoin`, `canCheckin`, `entitled`, `phase` (upcoming/running/ended), `today`, and `progress {doneDays, todayDone, streak, completed, daysElapsed, daysLeft, checkins}` or `null`. No counts, no other members, no ranking.

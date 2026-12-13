@@ -21,7 +21,7 @@ const aStatus = () => import("@/app/api/v1/admin/challenges/[id]/status/route");
 const mList = () => import("@/app/api/v1/challenges/route");
 const mOne = () => import("@/app/api/v1/challenges/[id]/route");
 const mPart = () => import("@/app/api/v1/challenges/[id]/participation/route");
-const mChk = () => import("@/app/api/v1/challenges/[id]/checkins/route");
+const mChk = () => import("@/app/api/v1/challenges/[id]/days/route");
 const grants = () => import("@/app/api/v1/admin/grants/route");
 
 const jd = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(ms);

@@ -44,15 +44,15 @@ adm = (await call(A, 'GET', `/admin/challenges/${c.id}`)).j;
 ok(adm.joinedCount === 2, 'a second member joins -> 2');
 
 // parallel check-ins for the same day record it once
-const marks = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(() => call(M, 'PUT', `/challenges/${c.id}/checkins`, {done: true})));
+const marks = await Promise.all([0, 1, 2, 3, 4, 5, 6, 7].map(() => call(M, 'PUT', `/challenges/${c.id}/days`, {done: true})));
 const okc = marks.filter((x) => x.s === 200).length, dup = marks.filter((x) => x.s === 409 && x.j.code === 'already_checked_in').length;
 ok(okc === 1 && dup === 7, `8 parallel check-ins for today -> exactly 1 recorded (got ${okc}), 7 refused as duplicate (got ${dup})`);
 const stored = (await db.doc(`users/${M.uid}/challengeParticipation/${c.id}`).get()).data();
 ok(stored.checkins.length === 1, 'stored check-ins hold today once');
-const y = await call(M, 'PUT', `/challenges/${c.id}/checkins`, {done: true, date: jd(Date.now() - DAY)});
+const y = await call(M, 'PUT', `/challenges/${c.id}/days`, {done: true, date: jd(Date.now() - DAY)});
 ok(y.s === 200 && y.j.progress.doneDays === 2 && y.j.progress.streak === 2, 'yesterday can be marked; progress 2 days, streak 2');
-ok((await call(M, 'PUT', `/challenges/${c.id}/checkins`, {done: true, date: jd(Date.now() - 3 * DAY)})).s === 422, 'a day older than yesterday is refused');
-ok((await call(M, 'PUT', `/challenges/${c.id}/checkins`, {done: true, date: jd(Date.now() + DAY)})).s === 422, 'a future day is refused');
+ok((await call(M, 'PUT', `/challenges/${c.id}/days`, {done: true, date: jd(Date.now() - 3 * DAY)})).s === 422, 'a day older than yesterday is refused');
+ok((await call(M, 'PUT', `/challenges/${c.id}/days`, {done: true, date: jd(Date.now() + DAY)})).s === 422, 'a future day is refused');
 
 // privacy
 const mine = (await call(M2, 'GET', '/challenges')).j;
@@ -66,7 +66,7 @@ const lock = await call(A, 'PUT', `/admin/challenges/${c.id}`, {...ch({dailyActi
 ok(lock.s === 422, 'daily action is locked once members joined');
 const cl = await call(A, 'POST', `/admin/challenges/${c.id}/status`, {action: 'close', revision: adm.revision});
 ok(cl.s === 200 && cl.j.status === 'סגור', 'admin closes the challenge');
-ok((await call(M, 'PUT', `/challenges/${c.id}/checkins`, {done: true, date: jd(Date.now() - DAY)})).s === 409, 'closed challenge refuses new check-ins');
+ok((await call(M, 'PUT', `/challenges/${c.id}/days`, {done: true, date: jd(Date.now() - DAY)})).s === 409, 'closed challenge refuses new check-ins');
 ok((await call(M, 'GET', `/challenges/${c.id}`)).j.progress.doneDays === 2, 'a joined member still sees own progress after close');
 ok((await call(G, 'GET', `/challenges/${c.id}`)).s === 404, 'a non-joined member no longer sees a closed challenge');
 const ar = await call(A, 'POST', `/admin/challenges/${c.id}/status`, {action: 'archive', revision: cl.j.revision});
