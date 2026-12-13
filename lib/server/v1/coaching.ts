@@ -168,7 +168,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       else if (t.mode === "ai") changed = false; else return { ok: false as const, code: "invalid_state" as const };
     } else if (action === "takeover") {
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
-      else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(`${t.assignedName} מהצוות הצטרף/ה לשיחה.`); }
+      else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(`${t.assignedName} הצטרף/ה לשיחה.`); }
     } else if (action === "release") {
       if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר החכם."); }
       else changed = false;

@@ -18,7 +18,7 @@ vi.mock("@/lib/firebase/admin", async () => {
   const firestore: any = () => st.fs.firestore();
   firestore.FieldPath = { documentId: () => ({ __docId: true }) };
   firestore.FieldValue = { serverTimestamp: () => "TS", delete: () => "DEL" };
-  return { admin: { firestore, auth: () => ({ getUser: async (u: string) => ({ displayName: u === "admin1" ? "דנה מהצוות" : u === "admin2" ? "רון מהצוות" : null }) }) }, getAdminApp: () => {} };
+  return { admin: { firestore, auth: () => ({ getUser: async (u: string) => ({ displayName: u === "admin1" ? "דנה" : u === "admin2" ? "רון" : null }) }) }, getAdminApp: () => {} };
 });
 
 const req = (method: string, body?: unknown) => new Request("http://x/api", { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -209,12 +209,13 @@ describe("staff takeover and return to AI", () => {
   it("staff takes over, replies, the member sees the staff reply and the state; the AI stays silent", async () => {
     await handoff("alice", "request");
     const t = await take("admin1", "alice");
-    expect(t.j.thread).toMatchObject({ mode: "human", assignedName: "דנה מהצוות", assignedToMe: true });
+    expect(t.j.thread).toMatchObject({ mode: "human", assignedName: "דנה", assignedToMe: true });
     const s = await staff("admin1", "alice", "שלום, אני כאן");
     expect(s.r.status).toBe(201);
     const v = await getMe("alice");
-    expect(v.j.thread).toMatchObject({ mode: "human", assignedName: "דנה מהצוות" });
-    expect(v.j.messages.at(-1)).toMatchObject({ author: "staff", text: "שלום, אני כאן", by: "דנה מהצוות" });
+    expect(v.j.thread).toMatchObject({ mode: "human", assignedName: "דנה" });
+    expect(v.j.messages.at(-1)).toMatchObject({ author: "staff", text: "שלום, אני כאן", by: "דנה" });
+    expect(texts(v.j).join("|")).toContain("system:דנה הצטרף/ה לשיחה.");
     const m = await say("alice", "תודה, שאלה על שינה");
     expect(m.j.result).toMatchObject({ aiDelivered: false, aiSkipped: "mode" });
     expect(m.j.messages.filter((x: any) => x.author === "ai").length).toBe(0);
