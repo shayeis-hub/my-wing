@@ -215,7 +215,7 @@ describe("staff takeover and return to AI", () => {
     const v = await getMe("alice");
     expect(v.j.thread).toMatchObject({ mode: "human", assignedName: "דנה" });
     expect(v.j.messages.at(-1)).toMatchObject({ author: "staff", text: "שלום, אני כאן", by: "דנה" });
-    expect(texts(v.j).join("|")).toContain("system:דנה הצטרף/ה לשיחה.");
+    expect(texts(v.j).join("|")).toContain("system:השיחה הועברה לטיפול דנה מהצוות.");
     const m = await say("alice", "תודה, שאלה על שינה");
     expect(m.j.result).toMatchObject({ aiDelivered: false, aiSkipped: "mode" });
     expect(m.j.messages.filter((x: any) => x.author === "ai").length).toBe(0);
@@ -249,7 +249,7 @@ describe("staff takeover and return to AI", () => {
     const v = await getMe("alice");
     const all = texts(v.j).join("|");
     expect(all).toContain("staff:נפגש בשבוע הבא");
-    expect(all).toContain("השיחה חזרה לעוזר החכם");
+    expect(all).toContain("השיחה חזרה לעוזר התוכן");
     expect(v.j.messages.at(-1).author).toBe("ai");
     expect((await staff("admin1", "alice", "אחרי שחרור")).r.status).toBe(409);
   });
@@ -317,5 +317,22 @@ describe("static guards", () => {
     const { readFileSync } = await import("fs");
     const src = readFileSync("lib/server/v1/coaching.ts", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
     expect(src).not.toMatch(/trackWeights|trackMeals|trackCheckins|trackActivity|clubPrefs|onboarding|weightKg|mood/i);
+  });
+});
+
+describe("approved interface copy", () => {
+  it("pins the approved wording and keeps retired terms out of the coaching server files", async () => {
+    const { readFileSync } = await import("fs");
+    const all = ["lib/server/v1/coaching.ts", "lib/server/v1/coachingAi.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
+    for (const t of ["העוזר החכם", "מענה אנושי", "השתלט", "מצאתי", "הצטרף/ה", "ואני לא רוצה"]) expect(all, t).not.toContain(t);
+    for (const t of [
+      "הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן.", "הבקשה בוטלה. חזרה לעוזר התוכן.", "השיחה חזרה לעוזר התוכן.", "השיחה הועברה לטיפול הצוות.",
+      "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.", "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.",
+      "זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.",
+      "במועדון יש תוכן שעשוי לעזור בנושא:", "אפשר לבקש מענה מהצוות בכל רגע."]) expect(all, t).toContain(t);
+    const r = await say("alice", "יש לי כאב בחזה");
+    expect(r.j.messages[1].text).toBe("זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.");
+    await take("admin1", "alice");
+    expect(texts((await getMe("alice")).j).join("|")).toContain("system:השיחה הועברה לטיפול דנה מהצוות.");
   });
 });

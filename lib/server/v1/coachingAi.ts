@@ -25,11 +25,11 @@ export function pickSources(text: string, sources: CoachingSource[], max = 3): C
 export class LocalCoachingAi implements CoachingAiProvider {
   readonly name = "local";
   async reply(i: CoachingAiInput): Promise<CoachingAiOutput> {
-    if (MEDICAL.test(i.text)) return { text: "זו שאלה שמתאימה לבדיקה של איש מקצוע, ואני לא רוצה לנחש. אפשר לבקש מענה אנושי מהצוות, ובנושאים רפואיים כדאי לפנות גם לרופא או לרופאה.", sourceIds: [] };
+    if (MEDICAL.test(i.text)) return { text: "זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.", sourceIds: [] };
     const picks = pickSources(i.text, i.sources);
-    if (!picks.length) return { text: "אין לי תוכן מתאים שפורסם במועדון בנושא הזה, ולכן אני לא רוצה לנחש. אפשר לבקש מענה אנושי מהצוות בכל רגע.", sourceIds: [] };
+    if (!picks.length) return { text: "אין לי תוכן מתאים שפורסם במועדון בנושא הזה, ולכן אני לא רוצה לנחש. אפשר לבקש מענה מהצוות בכל רגע.", sourceIds: [] };
     const lines = picks.map((p) => `- ${p.title} (${p.kind}${p.topic ? ", " + p.topic : ""}): ${p.summary}`);
-    return { text: `מצאתי במועדון תוכן שקשור לשאלה שלך:\n${lines.join("\n")}\nאפשר לפתוח אותו בספריית התוכן. אם זה לא עוזר, אפשר לבקש מענה אנושי.`, sourceIds: picks.map((p) => p.id) };
+    return { text: `במועדון יש תוכן שעשוי לעזור בנושא:\n${lines.join("\n")}\nאפשר לפתוח אותו בספריית התוכן. אם זה לא עוזר, אפשר לבקש מענה מהצוות.`, sourceIds: picks.map((p) => p.id) };
   }
 }
 

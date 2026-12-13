@@ -117,7 +117,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     });
   };
   if (!(await reserveUsage(uid, date, "clubCoachAi", 1, AI_DAILY_LIMIT))) {
-    await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של העוזר החכם. אפשר לבקש מענה אנושי, או לנסות שוב מחר.");
+    await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
   }
   const refund = makeRefund(uid, date, "clubCoachAi", 1);
@@ -128,7 +128,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     out = await withTimeout(provider.reply({ text, history, sources }), timeoutMs);
   } catch {
     await refund();
-    await systemNote("e_" + id, "העוזר החכם לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה אנושי.");
+    await systemNote("e_" + id, "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.");
     return { replay: false, aiDelivered: false, aiSkipped: "error" };
   }
   const delivered = await db.runTransaction(async (tx) => {
@@ -161,16 +161,16 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
     const bump = () => { t.epoch += 1; t.updatedAt = at; };
     let changed = true;
     if (action === "request_human") {
-      if (t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; bump(); sys("הבקשה למענה אנושי נרשמה. מישהו מהצוות יענה כאן."); }
+      if (t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; bump(); sys("הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן."); }
       else if (t.mode === "waiting" || t.mode === "human") changed = false;
     } else if (action === "cancel_human") {
-      if (t.mode === "waiting") { t.mode = "ai"; t.requestedAt = null; bump(); sys("הבקשה בוטלה. חזרה לעוזר החכם."); }
+      if (t.mode === "waiting") { t.mode = "ai"; t.requestedAt = null; bump(); sys("הבקשה בוטלה. חזרה לעוזר התוכן."); }
       else if (t.mode === "ai") changed = false; else return { ok: false as const, code: "invalid_state" as const };
     } else if (action === "takeover") {
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
-      else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(`${t.assignedName} הצטרף/ה לשיחה.`); }
+      else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(actor!.name ? `השיחה הועברה לטיפול ${actor!.name} מהצוות.` : "השיחה הועברה לטיפול הצוות."); }
     } else if (action === "release") {
-      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר החכם."); }
+      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
       else changed = false;
     }
     if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : {}); }
