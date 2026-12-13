@@ -128,3 +128,6 @@ export function adminView(id: string, s: any, nowMs = Date.now()) {
   const { attendeeIds, ...rest } = s;
   return { id, ...rest, registeredCount: attendeesOf({ attendeeIds }).length, phase: phaseOf(s, nowMs), startsAt: new Date(startsAtMs(s)).toISOString() };
 }
+
+/** Today's calendar date (YYYY-MM-DD) in Asia/Jerusalem. */
+export const jerusalemDate = (ms: number) => partsIn(ms).date;
