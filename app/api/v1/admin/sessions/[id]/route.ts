@@ -3,6 +3,7 @@ import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { nowIso, validId, withAdmin } from "@/lib/server/v1/content";
 import { adminView, attendeesOf, parseSession, sessionRef } from "@/lib/server/v1/sessions";
+import { materialChange, notifySessionChange } from "@/lib/server/v1/inbox";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -46,12 +47,14 @@ export async function PUT(req: Request, ctx: Ctx) {
       if (cur.status === "פורסם" && !p.v.description.trim()) return { invalid: "description required while published" } as const;
       const next = { ...cur, ...p.v, revision: cur.revision + 1, updatedAt: nowIso() };
       tx.set(ref, next);
-      return { next } as const;
+      return { next, before: cur } as const;
     });
     if ("notFound" in out) return fail(req, 404, "not_found", "Not found", requestId);
     if ("conflict" in out) return fail(req, 409, "revision_conflict", `Current revision is ${out.conflict}`, requestId);
     if ("tooSmall" in out) return fail(req, 422, "capacity_below_registered", `${out.tooSmall} members are already registered`, requestId);
     if ("invalid" in out) return fail(req, 422, "not_publishable", String(out.invalid), requestId);
+    // Members registered for a PUBLISHED session hear about a material change (time, duration, link). Best effort, after the commit.
+    if (out.next.status === "פורסם" && materialChange(out.before, out.next)) await notifySessionChange("session_changed", id, String(out.next.title ?? ""), out.next.revision, attendeesOf(out.next));
     return json(req, 200, { ...adminView(id, out.next), requestId }, requestId);
   });
 }

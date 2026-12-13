@@ -3,6 +3,7 @@ import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { audit, nowIso, validId, withAdmin } from "@/lib/server/v1/content";
 import { adminView, attendeesOf, parseSession, sessionPublishProblem, sessionRef } from "@/lib/server/v1/sessions";
+import { notifySessionChange } from "@/lib/server/v1/inbox";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -55,6 +56,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if ("state" in out) return fail(req, 409, "invalid_state", String(out.state), requestId);
     if ("invalid" in out) return fail(req, 422, "not_publishable", String(out.invalid), requestId);
     await audit(db, uid, `session.${action}`, { sessionId: id }, requestId);
+    if (action === "cancel") await notifySessionChange("session_cancelled", id, String(out.next.title ?? ""), out.next.revision, attendeesOf(out.next));
     return json(req, 200, { ...adminView(id, out.next), requestId }, requestId);
   });
 }

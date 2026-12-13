@@ -3,6 +3,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAccess, nowIso } from "@/lib/server/v1/content";
 import { AI_TIMEOUT_MS, getCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
+import { notifyCoachReply } from "@/lib/server/v1/inbox";
 
 /**
  * Derech Keva coaching (AI + human) - server side.
@@ -183,7 +184,7 @@ export async function staffMessage(uid: string, actor: { uid: string; name: stri
   getAdminApp();
   const db = admin.firestore();
   const id = clientId ? cid(actor.uid + ":" + uid, clientId) : "m_" + randomUUID().replace(/-/g, "");
-  return db.runTransaction(async (tx) => {
+  const res = await db.runTransaction(async (tx) => {
     const ts = await tx.get(threadRef(uid));
     const t = ts.exists ? (ts.data() as Thread) : null;
     if (!t || t.mode !== "human" || t.assignedTo !== actor.uid) return { ok: false as const, code: "not_assigned" as const };
@@ -194,6 +195,9 @@ export async function staffMessage(uid: string, actor: { uid: string; name: stri
     writeMirror(tx, uid, t, prev, { lastMessageAt: at, awaitingStaff: false });
     return { ok: true as const, replay: false };
   });
+  // In-app update for the member (fixed text, no message content). A failure here must never undo or hide the reply itself.
+  if (res.ok && !res.replay) await notifyCoachReply(uid).catch((e) => console.error("inbox notify failed", e instanceof Error ? e.message : "unknown"));
+  return res;
 }
 
 /** Admin list: status only (no message text). Waiting first (oldest request first), then conversations awaiting staff, then the rest. */
