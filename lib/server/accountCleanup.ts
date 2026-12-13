@@ -122,6 +122,13 @@ export async function purgeUserData(uid: string): Promise<void> {
     .deleteFiles({ prefix: `menus/${uid}/` })
     .catch(() => { /* no uploads */ });
 
+  // Derech Keva sessions: remove this user from every registration list (attendeeIds live on the session doc).
+  const regs = await db.collection("clubSessions").where("attendeeIds", "array-contains", uid).get();
+  await commitInChunks(
+    db,
+    regs.docs.map((d) => (batch: FirebaseFirestore.WriteBatch) => batch.update(d.ref, { attendeeIds: admin.firestore.FieldValue.arrayRemove(uid) }))
+  );
+
   const dailyUsageSnap = await db.collection("users").doc(uid).collection("dailyUsage").get();
   await commitInChunks(
     db,
