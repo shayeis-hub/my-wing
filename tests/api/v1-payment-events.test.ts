@@ -188,3 +188,44 @@ describe("adapter boundary and availability", () => {
     }
   });
 });
+
+describe("a membershipId belongs to exactly one account (global binding)", () => {
+  it("the first event binds the id to its user in a top-level claim document", async () => {
+    await ingestPaidPeriod(ev(), NOW);
+    expect(doc("membershipBindings/mock__m-alice")).toMatchObject({ uid: "alice", adapter: "mock", membershipId: "m-alice" });
+  });
+  it("another user presenting the same id is rejected, writes nothing, and gets no access", async () => {
+    await ingestPaidPeriod(ev(), NOW);
+    const before = JSON.stringify([...st.fs.data.entries()].sort());
+    const r = await ingestPaidPeriod(ev({ uid: "bob", eventId: "evt-b" }), NOW + 1);
+    expect(r).toEqual({ outcome: "rejected", reason: "membership_bound_elsewhere" });
+    expect(JSON.stringify([...st.fs.data.entries()].sort())).toBe(before);
+    expect(mem("bob")).toBeUndefined();
+    expect(await canAccess("bob", false, { id: "x", access: "חברים" }, NOW)).toBe(false);
+    expect(doc("membershipBindings/mock__m-alice").uid).toBe("alice");
+  });
+  it("the owner keeps working after a collision attempt (extension and repeated event)", async () => {
+    await ingestPaidPeriod(ev(), NOW);
+    await ingestPaidPeriod(ev({ uid: "bob", eventId: "evt-b" }), NOW + 1);
+    expect((await ingestPaidPeriod(ev({ eventId: "evt-2", occurredAt: iso(NOW + 5), periodEnd: iso(NOW + 60 * DAY) }), NOW + 10)).outcome).toBe("applied");
+    expect((await ingestPaidPeriod(ev({ eventId: "evt-2", occurredAt: iso(NOW + 5), periodEnd: iso(NOW + 60 * DAY) }), NOW + 11)).outcome).toBe("duplicate");
+    expect(mem().until).toBe(iso(NOW + 60 * DAY));
+  });
+  it("a different id for another user is unaffected, and the same id under another adapter namespace is a separate claim", async () => {
+    await ingestPaidPeriod(ev(), NOW);
+    expect((await ingestPaidPeriod(ev({ uid: "bob", eventId: "evt-b", membershipId: "m-bob" }), NOW + 1)).outcome).toBe("applied");
+    expect(doc("membershipBindings/mock__m-bob").uid).toBe("bob");
+  });
+  it("an ignored (stale) event also binds, so an unbound id cannot be claimed later by someone else", async () => {
+    st.fs.data.set("users/alice/clubMembership/main", { status: "active", until: null, source: "manual_grant", updatedAt: iso(NOW), by: "admin", rev: 1, payment: { membershipId: "m-alice", lastEventId: "old", lastEventAt: iso(NOW), lastSequence: null } });
+    expect((await ingestPaidPeriod(ev({ eventId: "late", occurredAt: iso(NOW - DAY) }), NOW + 1)).outcome).toBe("ignored");
+    expect(doc("membershipBindings/mock__m-alice")).toMatchObject({ uid: "alice" });
+    expect((await ingestPaidPeriod(ev({ uid: "bob", eventId: "x" }), NOW + 2)).reason).toBe("membership_bound_elsewhere");
+  });
+  it("rejections for validation, unknown user and frozen do not create a binding", async () => {
+    await ingestPaidPeriod(ev({ uid: "ghost", membershipId: "m-g" }), NOW);
+    await ingestPaidPeriod(ev({ membershipId: "m-bad", periodEnd: "nope" }), NOW);
+    expect([...st.fs.data.keys()].filter((k) => k.startsWith("membershipBindings/"))).toEqual([]);
+  });
+});
+

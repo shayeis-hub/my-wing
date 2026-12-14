@@ -69,4 +69,24 @@ describe("payment events against real Firestore transactions", () => {
     expect(await canAccess("u2", false, { id: "course-1", access: "רכישה נפרדת" })).toBe(true);
     expect((await col("users/u2/membershipInbound")).map((x) => x.eventId).sort()).toEqual(["iso-a", "same"]);
   });
+  it("parallel first events for two DIFFERENT users with the same membershipId: exactly one account is bound and paid", async () => {
+    for (const u of ["c1", "c2", "c3", "c4"]) await db.doc(`users/${u}`).set({ displayName: u });
+    const mk = (uid: string, n: number) => ev({ uid, membershipId: "shared-m", eventId: "x" + uid + n });
+    const rs = await Promise.all([mk("c1", 1), mk("c2", 1), mk("c3", 1), mk("c4", 1), mk("c1", 2), mk("c2", 2)].map((e) => ingest(e)));
+    const applied = rs.filter((r: any) => r.outcome === "applied");
+    expect(applied.length).toBeGreaterThanOrEqual(1);
+    const bound = (await db.doc("membershipBindings/mock__shared-m").get()).data() as any;
+    const paid: string[] = [];
+    for (const u of ["c1", "c2", "c3", "c4"]) { const m = await mem(u); if (m?.source === "payment") paid.push(u); }
+    expect(paid).toEqual([bound.uid]);
+    expect(rs.filter((r: any) => r.reason === "membership_bound_elsewhere").length).toBeGreaterThanOrEqual(3);
+    for (const u of ["c1", "c2", "c3", "c4"].filter((x) => x !== bound.uid)) expect(await mem(u)).toBeUndefined();
+  });
+  it("parallel repeats of the owner's event after the claim stay one application", async () => {
+    await db.doc("users/c5").set({ displayName: "c5" });
+    const e = ev({ uid: "c5", membershipId: "m-c5", eventId: "rep" });
+    const rs = await Promise.all(Array.from({ length: 8 }, () => ingest(e)));
+    expect(rs.filter((r: any) => r.outcome === "applied")).toHaveLength(1);
+    expect((await mem("c5")).rev).toBe(1);
+  });
 });
