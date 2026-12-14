@@ -31,7 +31,7 @@ async function create(body: any) { as("admin1"); const r = await (await aList())
 async function setStatus(id: string, action: string, revision: number) { as("admin1"); const r = await (await aStatus()).POST(req("POST", { action, revision }), ctx({ id })); return { r, j: await r.json() }; }
 async function open(body: any = wing()) { const c = await create(body); const p = await setStatus(c.j.id, "publish", c.j.revision); return { id: c.j.id as string, rev: p.j.revision as number }; }
 const grantMember = async (uid: string) => { as("admin1"); return (await grants()).POST(req("POST", { uid, type: "membership", active: true })); };
-async function join(uid: string, id: string, joined = true) { as(uid); const r = await (await mJoin()).PUT(req("PUT", { joined }), ctx({ id })); return { r, j: await r.json() }; }
+async function join(uid: string, id: string, joined = true, sw = false) { as(uid); const r = await (await mJoin()).PUT(req("PUT", { joined, ...(sw ? { switch: true } : {}) }), ctx({ id })); return { r, j: await r.json() }; }
 async function lib(uid: string, qs = "") { as(uid); const r = await (await mList()).GET(req("GET", undefined, `http://x/api/v1/club-wings${qs}`)); return { r, j: await r.json() }; }
 
 beforeEach(async () => {
@@ -171,6 +171,30 @@ describe("join, capacity and expiry", () => {
     expect((await join("cara", a.id)).r.status).toBe(200);
     expect((await join("alice", b.id)).r.status).toBe(200);
     expect(((await (await mMine()).GET(req("GET"))).status)).toBe(200);
+  });
+  it("switch moves a reserved seat atomically and frees the old wing", async () => {
+    const a = await open(wing({ name: "א" })), b = await open(wing({ name: "ב" }));
+    await join("alice", a.id);
+    expect((await join("alice", b.id)).j.code).toBe("already_in_wing");
+    const r = await join("alice", b.id, true, true);
+    expect(r.r.status).toBe(200); expect(r.j.id).toBe(b.id); expect(r.j.mine.status).toBe("שמור");
+    const items = (await lib("bob")).j.items;
+    expect(items.find((x: any) => x.id === a.id).memberCount).toBe(0);
+    expect(items.find((x: any) => x.id === b.id).memberCount).toBe(1);
+    expect(st.fs.data.get("clubWingSeats/alice").wingId).toBe(b.id);
+  });
+  it("a switch to a full wing changes nothing; a connected seat cannot be switched", async () => {
+    const a = await open(wing({ name: "א" })), b = await open(wing({ name: "ב", capacity: 2 }));
+    await join("bob", b.id); await join("cara", b.id);
+    await join("alice", a.id);
+    const full = await join("alice", b.id, true, true);
+    expect(full.r.status).toBe(409); expect(full.j.code).toBe("wing_full");
+    expect(st.fs.data.get("clubWingSeats/alice").wingId).toBe(a.id);
+    expect((await lib("bob")).j.items.find((x: any) => x.id === a.id).memberCount).toBe(1);
+    st.fs.data.get("clubWingSeats/alice").status = "מחובר"; st.fs.data.get(`clubWings/${a.id}`).seats.alice = { status: "מחובר", expiresAt: null };
+    const c2 = await open(wing({ name: "ג" }));
+    const sw = await join("alice", c2.id, true, true);
+    expect(sw.r.status).toBe(409); expect(sw.j.code).toBe("linked_switch_unavailable");
   });
   it("leave cancels a reserved seat, is idempotent, and refuses a connected seat", async () => {
     const { id } = await open();

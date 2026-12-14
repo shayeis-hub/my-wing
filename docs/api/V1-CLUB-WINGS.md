@@ -22,7 +22,7 @@ Fields: name, description, region (צפון, חיפה והקריות, שרון, 
 |---|---|
 | `GET /club-wings?region=&gender=&age=` | open wings (and the caller's own). Filters come from the query only; ארצי and מעורב always match |
 | `GET /club-wings/{id}` | one wing (404 for draft/archived, closed only for its members) |
-| `PUT /club-wings/{id}/membership` `{joined}` | join: needs active club membership + verified e-mail; 409 `wing_full` / `already_in_wing` / `wing_closed`. Leave: cancels a reserved seat; 409 `linked` once connected in the app |
+| `PUT /club-wings/{id}/membership` `{joined}` | join: needs active club membership + verified e-mail; 409 `wing_full` / `already_in_wing` / `wing_closed`. With `switch: true` a reserved seat in another wing moves to this one atomically (409 `linked_switch_unavailable` once connected). Leave: cancels a reserved seat; 409 `linked` once connected in the app |
 | `GET /me/club-wing` | the caller's own seat |
 
 Responses carry `memberCount` and `capacity` only. `CLUB_WING_APP_URL` (env) is returned as `appUrl` on join.
