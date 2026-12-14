@@ -131,8 +131,8 @@ export function transition(cur: MembershipDoc | undefined, action: Action, nowMs
   }
 }
 
-const docRef = (db: FirebaseFirestore.Firestore, uid: string) => db.doc(`users/${uid}/clubMembership/main`);
-const eventRef = (db: FirebaseFirestore.Firestore, uid: string, rev: number) => db.doc(`users/${uid}/membershipEvents/e${String(rev).padStart(6, "0")}`);
+export const docRef = (db: FirebaseFirestore.Firestore, uid: string) => db.doc(`users/${uid}/clubMembership/main`);
+export const eventRef = (db: FirebaseFirestore.Firestore, uid: string, rev: number) => db.doc(`users/${uid}/membershipEvents/e${String(rev).padStart(6, "0")}`);
 
 /** Applies one transition and appends its event in the SAME transaction (reads first, then writes). */
 export async function changeMembership(uid: string, action: Action, by: string, nowMs = Date.now()): Promise<Result> {
