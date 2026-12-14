@@ -9,9 +9,12 @@ const TIMEOUT_MS = 5000;
 export const linkSecret = () => { const s = process.env.CLUB_LINK_SECRET; return s && s.length >= 24 ? s : null; };
 export const linkEnabled = () => process.env.CLUB_LINK_ENABLED === "1";
 
+/** https only; plain http is accepted solely for a local address outside production (local end-to-end tests). */
+export const allowedBase = (base: string): boolean => /^https:\/\//.test(base) || (process.env.VERCEL_ENV !== "production" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(base));
+
 async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any } | null> {
   const base = process.env[baseEnv], secret = linkSecret();
-  if (!base || !secret || !/^https:\/\//.test(base)) return null;
+  if (!base || !secret || !allowedBase(base)) return null;
   try {
     const r = await fetch(base.replace(/\/+$/, "") + path, {
       method: "POST", headers: { "Content-Type": "application/json", "x-club-link-secret": secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
