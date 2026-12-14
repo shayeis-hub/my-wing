@@ -8,10 +8,12 @@ export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
 
 /**
- * PUT /api/v1/club-wings/{id}/membership  { joined: boolean }   (idempotent)
+ * PUT /api/v1/club-wings/{id}/membership  { joined: boolean, switch?: boolean }   (idempotent)
  * join  : needs an active club membership, a verified e-mail, one wing at a time, an open wing with room. The seat is saved
  *         in one transaction together with the wing's seat map, so parallel joins cannot exceed the capacity.
  *         The seat is "שמור" for RESERVATION_DAYS; the Wingpact app turns it into "מחובר" (a later step).
+ * switch: with `switch: true` a RESERVED seat in another wing moves here in the same transaction (the old seat is freed; if this
+ *         wing is full nothing changes). A connected seat cannot be switched yet (409 linked_switch_unavailable).
  * leave : cancels a reserved seat. A seat already connected in the app is NOT removed here (409 linked): disconnecting
  *         is done from the app or by an admin.
  */
@@ -34,20 +36,24 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     }
     const expiresAt = new Date(nowMs + RESERVATION_DAYS * 86400000).toISOString();
     const out = await db.runTransaction(async (tx) => {
-      const [ws, ss] = await Promise.all([tx.get(wingRef(id)), tx.get(seatRef(uid))]);
-      const w = ws.exists ? (ws.data() as any) : null;
+      const ss = await tx.get(seatRef(uid));
       const seat = ss.exists ? (ss.data() as any) : null;
       const seatAlive = !!seat && (seat.status === "מחובר" || (seat.expiresAt && seat.expiresAt > now));
+      const oldId = seatAlive && seat.wingId !== id && validWingId(String(seat.wingId)) ? String(seat.wingId) : null;
+      const [ws, os] = await Promise.all([tx.get(wingRef(id)), oldId ? tx.get(wingRef(oldId)) : Promise.resolve(null)]);
+      const w = ws.exists ? (ws.data() as any) : null;
       if (b.joined) {
         if (!w || w.status === "טיוטה" || w.status === "ארכיון") return { notFound: true } as const;
         if (w.status !== "פתוחה") return { code: "wing_closed", msg: "Wing is not open" } as const;
         if (seatAlive && seat.wingId === id) return { w, seat } as const;
-        if (seatAlive) return { code: "already_in_wing", msg: "Already holding a seat in another wing" } as const;
+        if (seatAlive && !b.switch) return { code: "already_in_wing", msg: "Already holding a seat in another wing" } as const;
+        if (seatAlive && seat.status === "מחובר") return { code: "linked_switch_unavailable", msg: "Switching after connecting in the app is not available yet" } as const;
         const seats = liveSeats(w.seats, now);
         if (Object.keys(seats).length >= w.capacity) return { code: "wing_full", msg: "Wing is full" } as const;
         seats[uid] = { status: "שמור", expiresAt };
         const nextSeat = { uid, emailLower, wingId: id, status: "שמור", reservedAt: now, expiresAt, linkedAt: null };
         const nextWing = { ...w, seats };
+        if (oldId && os && os.exists) { const od = os.data() as any; const oseats = { ...(od.seats ?? {}) }; delete oseats[uid]; tx.set(wingRef(oldId), { ...od, seats: oseats }); }
         tx.set(wingRef(id), nextWing);
         tx.set(seatRef(uid), nextSeat);
         return { w: nextWing, seat: nextSeat } as const;
