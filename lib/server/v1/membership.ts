@@ -164,3 +164,42 @@ export function memberView(doc: MembershipDoc | undefined, a: Access) {
     cancelRequested: !!doc?.cancelRequestedAt && a.active,
   };
 }
+
+// ---- Admin operational views (no profile data, no conversation text, no Wingpact data) ----
+export const ADMIN_LIST_LIMIT = 1000;
+export const ADMIN_EVENTS_LIMIT = 100;
+export type AdminMembershipRow = {
+  uid: string; state: AccessState; active: boolean; status: string | null; source: Source | null; legacy: boolean; plan: Plan | null;
+  accessUntil: string | null; trialEndsAt: string | null; cancelRequested: boolean; rev: number; updatedAt: string | null; by: string | null;
+};
+export function adminRow(uid: string, d: MembershipDoc | undefined, nowMs: number): AdminMembershipRow {
+  const a = membershipAccess(d, nowMs);
+  return {
+    uid, state: a.state, active: a.active, status: typeof d?.status === "string" ? d.status : null,
+    source: d?.source ?? null, legacy: !!d && !d.source, plan: d?.plan === "monthly" || d?.plan === "yearly" ? d.plan : null,
+    accessUntil: a.accessUntil, trialEndsAt: d?.status === "trialing" ? d.trialEndsAt ?? null : null,
+    cancelRequested: !!d?.cancelRequestedAt && a.active, rev: typeof d?.rev === "number" ? d.rev : 0,
+    updatedAt: d?.updatedAt ?? null, by: d?.by ?? null,
+  };
+}
+/** Every membership document (collection group "clubMembership", no filter so no index), newest change first; bounded. */
+export async function listMemberships(nowMs = Date.now()): Promise<{ items: AdminMembershipRow[]; truncated: boolean }> {
+  getAdminApp();
+  const snap = await admin.firestore().collectionGroup("clubMembership").limit(ADMIN_LIST_LIMIT + 1).get();
+  const items: AdminMembershipRow[] = [];
+  for (const d of snap.docs.slice(0, ADMIN_LIST_LIMIT)) {
+    const m = /^users\/([^/]+)\/clubMembership\/main$/.exec(d.ref.path);
+    if (m) items.push(adminRow(m[1], d.data() as MembershipDoc, nowMs));
+  }
+  items.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  return { items, truncated: snap.docs.length > ADMIN_LIST_LIMIT };
+}
+export async function memberEvents(uid: string): Promise<{ events: MembershipEvent[]; truncated: boolean }> {
+  getAdminApp();
+  const snap = await admin.firestore().collection(`users/${uid}/membershipEvents`).orderBy("rev", "desc").limit(ADMIN_EVENTS_LIMIT + 1).get();
+  const rows = snap.docs.slice(0, ADMIN_EVENTS_LIMIT).map((d) => {
+    const e = d.data() as MembershipEvent;
+    return { rev: e.rev, type: e.type, at: e.at, by: e.by, source: e.source ?? null, plan: e.plan ?? null, from: e.from, to: e.to, until: e.until ?? null };
+  });
+  return { events: rows, truncated: snap.docs.length > ADMIN_EVENTS_LIMIT };
+}
