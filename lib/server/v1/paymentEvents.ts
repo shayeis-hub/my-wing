@@ -61,18 +61,24 @@ export async function ingestPaidPeriod(e: PaidPeriodEvent, nowMs = Date.now()): 
   getAdminApp();
   const db = admin.firestore();
   const ledger = db.doc(`users/${e.uid}/membershipInbound/${e.adapter}__${e.eventId}`);
+  // Global claim: one membershipId (per adapter namespace) belongs to exactly one account, decided inside the same transaction.
+  const binding = db.doc(`membershipBindings/${e.adapter}__${e.membershipId}`);
   return db.runTransaction(async (tx): Promise<IngestResult> => {
     const userS = await tx.get(db.doc(`users/${e.uid}`));
     const ledS = await tx.get(ledger);
     const memS = await tx.get(docRef(db, e.uid));
+    const bindS = await tx.get(binding);
     if (!userS.exists) return { outcome: "rejected", reason: "unknown_user" };
     if (ledS.exists) { const l = ledS.data() as { outcome?: string; reason?: string }; return { outcome: "duplicate", reason: `${l.outcome}:${l.reason}` }; }
     const cur = memS.exists ? (memS.data() as MembershipDoc & { payment?: { membershipId?: string; lastEventAt?: string; lastSequence?: number | null } }) : undefined;
     const pay = cur?.payment;
+    const bind = () => { if (!bindS.exists) tx.set(binding, { uid: e.uid, adapter: e.adapter, membershipId: e.membershipId, boundAt: new Date(nowMs).toISOString() }); };
     const record = (outcome: "applied" | "ignored", reason: string, rev: number | null) => {
+      bind();
       tx.set(ledger, { adapter: e.adapter, eventId: e.eventId, membershipId: e.membershipId, occurredAt: e.occurredAt, periodEnd: e.periodEnd, sequence: e.sequence ?? null, outcome, reason, membershipRev: rev, receivedAt: new Date(nowMs).toISOString() });
       return { outcome, reason } as IngestResult;
     };
+    if (bindS.exists && (bindS.data() as { uid?: string }).uid !== e.uid) return { outcome: "rejected", reason: "membership_bound_elsewhere" };
     if (pay?.membershipId && pay.membershipId !== e.membershipId) return { outcome: "rejected", reason: "membership_mismatch" };
     if (cur?.status === "frozen") return { outcome: "rejected", reason: "frozen_unsupported" };
     const occ = ms(e.occurredAt);
@@ -89,7 +95,7 @@ export async function ingestPaidPeriod(e: PaidPeriodEvent, nowMs = Date.now()): 
     const r = transition(cur, { type: "grant", source: "payment", plan: e.plan ?? cur?.plan ?? null, until: e.periodEnd }, nowMs, `payment:${e.adapter}`);
     if (!r.ok) return { outcome: "rejected", reason: r.code };
     const next = { ...r.next, payment: { membershipId: e.membershipId, lastEventId: e.eventId, lastEventAt: e.occurredAt, lastSequence: e.sequence ?? null } };
-    tx.set(docRef(db, e.uid), next as Record<string, unknown>);
+        tx.set(docRef(db, e.uid), next as Record<string, unknown>);
     tx.set(eventRef(db, e.uid, r.event.rev), r.event as unknown as Record<string, unknown>);
     return record("applied", "period_extended", r.event.rev);
   });
