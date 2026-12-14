@@ -61,7 +61,7 @@ describe("list", () => {
     expect(j.summary).toMatchObject({ total: 4, active: 3, trialing: 1, revoked: 1 });
     expect(Object.keys(by.alice).sort()).toEqual(["accessUntil", "active", "by", "cancelRequested", "legacy", "plan", "rev", "source", "state", "status", "trialEndsAt", "uid", "updatedAt"]);
     const blob = JSON.stringify(j);
-    for (const t of ["שם פרטי", "@example.test", "חיפה", "71", "displayName", "email"]) expect(blob).not.toContain(t);
+    for (const t of ["שם פרטי", "@example.test", "חיפה", "weightKg", "city", "displayName", "email"]) expect(blob).not.toContain(t);
   });
   it("is bounded and says so when the list is partial", async () => {
     for (let i = 0; i < 1003; i++) st.fs.data.set(`users/u${i}/clubMembership/main`, { status: "active", source: "manual_grant", updatedAt: iso(i * 1000) });
@@ -88,7 +88,7 @@ describe("detail", () => {
     expect(j.events[1]).toMatchObject({ source: "manual_grant", by: "admin1", from: "none", to: "active" });
     expect(j.purchases).toEqual({ ids: ["course-1"], truncated: false });
     const blob = JSON.stringify(j);
-    for (const t of ["98765", "71.3", "שם פרטי", "@example.test", "חיפה"]) expect(blob).not.toContain(t);
+    for (const t of ["98765", "\"kg\"", "\"text\"", "שם פרטי", "@example.test", "חיפה"]) expect(blob).not.toContain(t);
   });
   it("a user with no membership shows none; unknown user is 404; bad uid is 400", async () => {
     expect((await getOne("admin1", "bob")).j.membership).toMatchObject({ state: "none", active: false, status: null });
