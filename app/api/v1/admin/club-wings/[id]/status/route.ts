@@ -2,6 +2,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
 import { audit, nowIso, withAdmin } from "@/lib/server/v1/content";
+import { wingpactConfigured, wingpactCreateWing } from "@/lib/server/clubLinkClient";
 import { adminWingView, countsOf, parseWing, validWingId, wingPublishProblem, wingRef } from "@/lib/server/v1/clubWings";
 
 export const dynamic = "force-dynamic";
@@ -24,10 +25,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     getAdminApp();
     const db = admin.firestore();
     const now = nowIso();
+    // Publishing opens the matching app wing automatically when the Wingpact side is configured and no app wing id was typed.
+    let createdAppWingId: string | null = null;
+    if (action === "publish" && wingpactConfigured()) {
+      const pre = await wingRef(id).get();
+      const pd = pre.exists ? (pre.data() as any) : null;
+      if (pd && pd.status === "טיוטה" && !pd.appWingId) {
+        const r = await wingpactCreateWing(id, String(pd.name ?? ""));
+        const got = r && r.ok ? r.json?.appWingId : null;
+        if (typeof got !== "string" || !got) return fail(req, 502, "app_wing_failed", "Could not open the wing in the app; the wing stays a draft", requestId);
+        createdAppWingId = got;
+      }
+    }
     const out = await db.runTransaction(async (tx) => {
       const s = await tx.get(wingRef(id));
       if (!s.exists) return { notFound: true } as const;
       const cur = s.data() as any;
+      if (createdAppWingId && !cur.appWingId) cur.appWingId = createdAppWingId;
       if (cur.revision !== body.revision) return { conflict: cur.revision } as const;
       const bump = { revision: cur.revision + 1, updatedAt: now };
       let next: any;
