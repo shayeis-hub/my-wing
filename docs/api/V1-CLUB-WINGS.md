@@ -26,3 +26,10 @@ Fields: name, description, region (צפון, חיפה והקריות, שרון, 
 | `GET /me/club-wing` | the caller's own seat |
 
 Responses carry `memberCount` and `capacity` only. `CLUB_WING_APP_URL` (env) is returned as `appUrl` on join.
+
+## Internal link endpoints (server-to-server, PR 3a)
+Used only by the Wingpact app backend. Header `x-club-link-secret` must equal env `CLUB_LINK_SECRET` (min 24 chars). Without the env var every route answers 404; wrong secret 401. No CORS. Rate limit 120/min.
+- `POST /api/v1/internal/club-link/resolve {email}` -> `{link: {clubWingId, appWingId, wingName, seatStatus, clubUid} | null, reason?}` (read-only; reasons: none, expired, closed, not_entitled).
+- `POST /api/v1/internal/club-link/confirm {email, appUid}` -> seat becomes "מחובר", never expires, remembers `appUid`. Idempotent for the same appUid; 409 `already_linked` / `expired`; 404; 403 `not_entitled`.
+- `POST /api/v1/internal/club-link/disconnect {appUid}` -> `{released}`; frees the seat. Idempotent.
+The e-mail is the verified lower-cased address stored on the seat; the caller takes it from a verified token. Nothing calls these yet.
