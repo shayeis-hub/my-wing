@@ -1,4 +1,5 @@
 import { releaseSeat } from "@/lib/server/v1/clubWings";
+import { clubDisconnect, linkEnabled } from "@/lib/server/clubLinkClient";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { storageBucket } from "@/lib/server/coachMenu";
 
@@ -156,6 +157,8 @@ export async function finalizeAccountDeletion(uid: string): Promise<void> {
 
   // Derech Keva wing library: free the member's seat so the wing's count stays honest.
   await releaseSeat(uid).catch(() => { /* none */ });
+  // Wingpact side: if this app account holds a connected club seat, free it (idempotent, best effort; the club also expires nothing for connected seats).
+  if (linkEnabled()) await clubDisconnect(uid).catch(() => { /* none */ });
 
   // Derech Keva onboarding: the admin-visible status mirror (the private profile lives under users/{uid} and goes with it).
   await db.doc(`clubOnboarding/${uid}`).delete().catch(() => { /* none */ });

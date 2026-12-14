@@ -7,6 +7,7 @@ export function makeFs() {
     path, id: idOf(path),
     get: async () => { stats.reads += 1; return snap(path); },
     set: async (d: any) => { data.set(path, structuredClone(d)); },
+    update: async (d: any) => { const cur = { ...(data.get(path) ?? {}) }; for (const [k, v] of Object.entries(d)) { if (v === "DEL") delete cur[k]; else cur[k] = structuredClone(v); } data.set(path, cur); },
     delete: async () => { data.delete(path); },
   });
   const snap = (path: string): any => ({ id: idOf(path), ref: { path }, exists: data.has(path), data: () => (data.has(path) ? structuredClone(data.get(path)) : undefined), get: (f: string) => data.get(path)?.[f] });
