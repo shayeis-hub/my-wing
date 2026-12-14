@@ -1,4 +1,5 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { membershipAccess, type MembershipDoc } from "@/lib/server/v1/membership";
 
 /**
  * Derech Keva content module (CMS + member library), server side.
@@ -101,16 +102,13 @@ export async function isAdminUid(uid: string): Promise<boolean> {
 }
 
 /** One definition of "an active membership grant", used by canAccess and by the admin roster. */
-export function membershipGrantActive(d: { status?: string; until?: string | null } | undefined, nowMs: number): boolean {
-  if (!d || d.status !== "active") return false;
-  if (!d.until) return true;
-  const t = Date.parse(d.until);
-  return Number.isFinite(t) && t > nowMs;
+export function membershipGrantActive(d: MembershipDoc | undefined, nowMs: number): boolean {
+  return membershipAccess(d, nowMs).active;
 }
 
 async function membershipActive(uid: string, nowMs: number): Promise<boolean> {
   const s = await admin.firestore().doc(`users/${uid}/clubMembership/main`).get();
-  return s.exists && membershipGrantActive(s.data() as { status?: string; until?: string | null }, nowMs);
+  return s.exists && membershipGrantActive(s.data() as MembershipDoc, nowMs);
 }
 
 export const MEMBER_ROSTER_LIMIT = 1000;
