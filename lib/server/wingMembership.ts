@@ -1,4 +1,5 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
+import { clubDisconnect, linkEnabled } from "@/lib/server/clubLinkClient";
 
 export interface WingDocData {
   ownerId?: string;
@@ -59,7 +60,8 @@ export interface RemoveResult {
  */
 export async function removeMemberWithSuccession(
   wingId: string,
-  targetId: string
+  targetId: string,
+  opts: { skipClubRelease?: boolean } = {}
 ): Promise<RemoveResult> {
   getAdminApp();
   const db = admin.firestore();
@@ -68,6 +70,12 @@ export async function removeMemberWithSuccession(
   if (!snap.exists) return { deleted: false, ownerChanged: false };
 
   const data = snap.data() as WingDocData;
+  // Derech Keva wing: free the club seat FIRST (idempotent). If that fails we stop, so the member is not left removed here
+  // while still holding a connected seat (the next sign-in would put them back). The club-initiated switch skips this.
+  if (data.isClubWing === true && linkEnabled() && !opts.skipClubRelease) {
+    const r = await clubDisconnect(targetId);
+    if (!r || !r.ok) throw new Error("club_release_failed");
+  }
   const ownerId = (data.ownerId ?? data.createdBy ?? "") as string;
 
   const memberIds = (Array.isArray(data.memberIds) ? data.memberIds : []).filter(

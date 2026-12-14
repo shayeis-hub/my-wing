@@ -24,4 +24,6 @@ async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, 
 export const clubResolve = (email: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/resolve", { email });
 export const clubConfirm = (email: string, appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/confirm", { email, appUid });
 export const wingpactCreateWing = (clubWingId: string, name: string) => post("WINGPACT_API_URL", "/api/internal/club/create-wing", { clubWingId, name });
+export const clubDisconnect = (appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/disconnect", { appUid });
+export const wingpactRemoveMember = (appUid: string, appWingId: string) => post("WINGPACT_API_URL", "/api/internal/club/remove-member", { appUid, appWingId });
 export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkSecret());

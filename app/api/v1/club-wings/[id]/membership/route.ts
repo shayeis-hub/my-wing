@@ -1,8 +1,11 @@
+import { wingpactConfigured, wingpactRemoveMember } from "@/lib/server/clubLinkClient";
 import { allowRate } from "@/lib/server/limits";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
 import { audit, canAccess, isAdminUid, nowIso } from "@/lib/server/v1/content";
 import { appUrl, liveSeats, RESERVATION_DAYS, seatRef, validWingId, verifiedEmailOf, wingMemberView, wingRef } from "@/lib/server/v1/clubWings";
+
+const SWITCH_COOLDOWN_DAYS = 30;
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -34,6 +37,28 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
       emailLower = await verifiedEmailOf(uid);
       if (!emailLower) return fail(req, 403, "email_not_verified", "A verified e-mail is required", requestId);
     }
+    // Switching away from a CONNECTED seat: allowed once per SWITCH_COOLDOWN_DAYS and only when the Wingpact side is configured.
+    // The member is removed from the old app wing first (idempotent); if the move then fails (the target filled up in the
+    // meantime) the seat is still connected to the old wing and the next sign-in puts the member back, so nothing is lost.
+    let connectedOk = false;
+    if (b.joined && b.switch) {
+      const ps = await seatRef(uid).get();
+      const pseat = ps.exists ? (ps.data() as any) : null;
+      if (pseat && pseat.status === "מחובר" && pseat.wingId !== id) {
+        if (!wingpactConfigured() || typeof pseat.appUid !== "string") return fail(req, 409, "linked_switch_unavailable", "Switching after connecting in the app is not available right now", requestId);
+        if (!pseat.linkedAt || Date.parse(pseat.linkedAt) + SWITCH_COOLDOWN_DAYS * 86400000 > nowMs) return fail(req, 409, "switch_too_soon", `A connected wing can be changed once every ${SWITCH_COOLDOWN_DAYS} days`, requestId);
+        const [tw, ow] = await Promise.all([wingRef(id).get(), validWingId(String(pseat.wingId)) ? wingRef(String(pseat.wingId)).get() : Promise.resolve(null)]);
+        const t = tw.exists ? (tw.data() as any) : null;
+        if (t && t.status === "פתוחה") {
+          if (Object.keys(liveSeats(t.seats, now)).length >= t.capacity) return fail(req, 409, "wing_full", "Wing is full", requestId);
+          const oldApp = ow && ow.exists ? (ow.data() as any).appWingId : null;
+          if (typeof oldApp !== "string" || !oldApp) return fail(req, 409, "linked_switch_unavailable", "Switching after connecting in the app is not available right now", requestId);
+          const rm = await wingpactRemoveMember(pseat.appUid, oldApp);
+          if (!rm || !rm.ok) return fail(req, 502, "app_removal_failed", "Could not remove you from the current wing in the app; nothing changed", requestId);
+          connectedOk = true;
+        }
+      }
+    }
     const expiresAt = new Date(nowMs + RESERVATION_DAYS * 86400000).toISOString();
     const out = await db.runTransaction(async (tx) => {
       const ss = await tx.get(seatRef(uid));
@@ -47,7 +72,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
         if (w.status !== "פתוחה") return { code: "wing_closed", msg: "Wing is not open" } as const;
         if (seatAlive && seat.wingId === id) return { w, seat } as const;
         if (seatAlive && !b.switch) return { code: "already_in_wing", msg: "Already holding a seat in another wing" } as const;
-        if (seatAlive && seat.status === "מחובר") return { code: "linked_switch_unavailable", msg: "Switching after connecting in the app is not available yet" } as const;
+        if (seatAlive && seat.status === "מחובר" && !connectedOk) return { code: "linked_switch_unavailable", msg: "Switching after connecting in the app is not available yet" } as const;
         const seats = liveSeats(w.seats, now);
         if (Object.keys(seats).length >= w.capacity) return { code: "wing_full", msg: "Wing is full" } as const;
         seats[uid] = { status: "שמור", expiresAt };
