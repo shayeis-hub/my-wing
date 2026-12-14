@@ -102,6 +102,7 @@ export const GRANDFATHERED_EMAILS = [
   "sivan.ati@gmail.com",
   "shayeis@gmail.com",
   "reutnatu@gmail.com",
+  "club@wingpact.app", // fixed owner of the Derech Keva club wings (technical account)
 ];
 
 // ── Free-plan limits ──────────────────────────────────────────────────────────

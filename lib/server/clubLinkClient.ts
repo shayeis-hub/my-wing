@@ -1,0 +1,27 @@
+/**
+ * Server-to-server client for the Derech Keva <-> Wingpact link (PR 3b). Never imported by client code.
+ * The same shared secret (CLUB_LINK_SECRET) authenticates both directions:
+ *   Wingpact -> club API  (CLUB_API_URL):     resolve / confirm  (and disconnect in a later step)
+ *   club API -> Wingpact  (WINGPACT_API_URL): create-wing
+ * Short timeout, no secrets or full e-mails in logs.
+ */
+const TIMEOUT_MS = 5000;
+export const linkSecret = () => { const s = process.env.CLUB_LINK_SECRET; return s && s.length >= 24 ? s : null; };
+export const linkEnabled = () => process.env.CLUB_LINK_ENABLED === "1";
+
+async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any } | null> {
+  const base = process.env[baseEnv], secret = linkSecret();
+  if (!base || !secret || !/^https:\/\//.test(base)) return null;
+  try {
+    const r = await fetch(base.replace(/\/+$/, "") + path, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-club-link-secret": secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
+    });
+    return { ok: r.ok, status: r.status, json: await r.json().catch(() => ({})) };
+  } catch {
+    return null;
+  }
+}
+export const clubResolve = (email: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/resolve", { email });
+export const clubConfirm = (email: string, appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/confirm", { email, appUid });
+export const wingpactCreateWing = (clubWingId: string, name: string) => post("WINGPACT_API_URL", "/api/internal/club/create-wing", { clubWingId, name });
+export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkSecret());
