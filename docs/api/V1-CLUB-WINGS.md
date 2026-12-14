@@ -1,0 +1,28 @@
+# Derech Keva API v1: wing library (PR 1, not deployed to Production)
+
+Members browse a library of wings, filter it, and reserve a seat in one. A seat becomes "connected" when the member signs in to the Wingpact app with the same verified e-mail (a later step). Nobody is ever assigned.
+
+Server-only collections (no Firestore client rule, so no rules/indexes deploy):
+- `clubWings/{id}`: the wing. `seats` is a map uid -> `{status: שמור|מחובר, expiresAt}`; it is the only source of the member count, is never returned, and is bounded by `capacity`.
+- `clubWingSeats/{uid}`: the member's single seat pointer, with the verified lower-cased e-mail. Removed on account deletion (`releaseSeat`).
+
+A reserved seat lasts 7 days (`RESERVATION_DAYS`); expired ones are ignored by the count, so there is no cron.
+
+## Admin (`withAdmin`)
+| Route | Purpose |
+|---|---|
+| `GET/POST /admin/club-wings` | list (counts only) / create draft |
+| `GET/PUT /admin/club-wings/{id}` | read / edit (`revision`). Capacity cannot drop below current members; archived is final |
+| `POST /admin/club-wings/{id}/status` `{action, revision}` | `publish` (needs `appWingId`), `close`, `reopen`, `archive` (empty, not open) |
+
+Fields: name, description, region (צפון, חיפה והקריות, שרון, מרכז ותל אביב, ירושלים, דרום, ארצי), genderPolicy (נשים, גברים, מעורב), ageMin/ageMax (18-120 or none), capacity (2-100, default 25), appWingId (the wing's id in the Wingpact app).
+
+## Member (`withAuth`)
+| Route | Purpose |
+|---|---|
+| `GET /club-wings?region=&gender=&age=` | open wings (and the caller's own). Filters come from the query only; ארצי and מעורב always match |
+| `GET /club-wings/{id}` | one wing (404 for draft/archived, closed only for its members) |
+| `PUT /club-wings/{id}/membership` `{joined}` | join: needs active club membership + verified e-mail; 409 `wing_full` / `already_in_wing` / `wing_closed`. Leave: cancels a reserved seat; 409 `linked` once connected in the app |
+| `GET /me/club-wing` | the caller's own seat |
+
+Responses carry `memberCount` and `capacity` only. `CLUB_WING_APP_URL` (env) is returned as `appUrl` on join.
