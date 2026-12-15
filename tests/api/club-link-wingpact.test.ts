@@ -57,6 +57,35 @@ describe("POST /api/club/link", () => {
     expect(st.fs.data.get("wings/aw1").members[1]).toMatchObject({ uid: "app1", displayName: "Alice" });
     expect(st.fs.data.get("users/app1")).toMatchObject({ wingId: "aw1", wingIds: ["old1", "aw1"] });
   });
+  it("unverified e-mail + proof: sends the proof to the club, e-mail from the token, then joins", async () => {
+    st.token = { uid: "app1", email: "Alice@Example.com", email_verified: false, name: "Alice" };
+    const P = "p".repeat(43);
+    club({ ok: true, status: 200, json: LINK });
+    const r = await callLink({ proof: P, email: "mallory@example.com" });
+    expect(r.j).toMatchObject({ enabled: true, linked: true, wingId: "aw1" });
+    const calls = st.fetchFn.mock.calls.map((c: any) => [c[0], JSON.parse(c[1].body)]);
+    expect(calls[0][1]).toEqual({ email: "alice@example.com", proof: P, appUid: "app1" });
+    expect(calls[1][1]).toEqual({ email: "alice@example.com", appUid: "app1", proof: P });
+    expect(st.fs.data.get("wings/aw1").memberIds).toEqual(["owner1", "app1"]);
+  });
+  it("unverified e-mail: a malformed proof or none never calls the club; a refused proof does not link", async () => {
+    st.token = { uid: "app1", email: "alice@example.com", email_verified: false };
+    expect((await callLink({ proof: "short" })).j).toEqual({ enabled: true, linked: false });
+    expect((await callLink()).j).toEqual({ enabled: true, linked: false });
+    expect(st.fs.data.get("wings/aw1").memberIds).toEqual(["owner1"]);
+    club({ ok: true, status: 200, json: { link: null, reason: "bad_proof" } });
+    expect((await callLink({ proof: "p".repeat(43) })).j).toEqual({ enabled: true, linked: false, reason: "bad_proof" });
+    expect(st.fs.data.get("wings/aw1").memberIds).toEqual(["owner1"]);
+    club({ ok: true, status: 200, json: LINK }, { ok: false, status: 403, json: { code: "bad_proof" } });
+    expect((await callLink({ proof: "p".repeat(43) })).j).toMatchObject({ linked: false, reason: "bad_proof" });
+    expect(st.fs.data.get("wings/aw1").memberIds).toEqual(["owner1"]);
+  });
+  it("verified e-mail never sends the proof, so it is not spent", async () => {
+    club({ ok: true, status: 200, json: LINK });
+    await callLink({ proof: "p".repeat(43) });
+    const calls = st.fetchFn.mock.calls.map((c: any) => JSON.parse(c[1].body));
+    expect(calls[0]).toEqual({ email: "alice@example.com" }); expect(calls[1]).toEqual({ email: "alice@example.com", appUid: "app1" });
+  });
   it("is idempotent", async () => {
     club({ ok: true, status: 200, json: LINK });
     await callLink(); const r = await callLink();
