@@ -37,3 +37,6 @@ The e-mail is the verified lower-cased address stored on the seat; the caller ta
 
 ## App server: link with an e-mail ownership proof
 `POST /api/club/link` (Wingpact app backend) accepts an optional JSON body `{ "proof": "<43-char token>" }`. It is read only when the signed-in account's e-mail is NOT verified. The e-mail used is always the one in the caller's own ID token; the club checks that the proof belongs to exactly that e-mail and seat (`resolve` with `{email, proof, appUid}`, then `confirm` with `{email, appUid, proof}`). A verified e-mail never sends the proof. Answers: `{linked:true...}`, or `{linked:false, reason:"bad_proof"}` so the client can drop a dead token. Without a proof an unverified e-mail behaves as before (no link, no club call).
+
+## App client: carrying the proof
+`components/club/ClubProofCapture` (root layout) reads `?club=<token>` on any page, keeps it in sessionStorage (`clubProof`, this tab only) and removes it from the address bar. `ClubLinkSync` sends it as `{proof}` to `/api/club/link`, skips the once-per-session guard while a proof is stored, and drops the proof as soon as the server answers anything but `retry`. Helpers and tests: `lib/club/proofStore.ts`.
