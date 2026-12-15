@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useLanguage } from "@/lib/i18n";
 import { signOut } from "@/lib/firebase/auth";
 import { Avatar } from "@/components/ui/Avatar";
+import { useEmbedded } from "@/lib/embed";
 import {
   X,
   UserCircle,
@@ -30,6 +31,7 @@ interface HamburgerMenuProps {
 
 export function HamburgerMenu({ open, onClose }: HamburgerMenuProps) {
   const { user } = useAuth();
+  const embedded = useEmbedded();
   const { t, lang, dir } = useLanguage();
   const isBusiness = user?.accountType === "business";
   const router = useRouter();
@@ -137,6 +139,7 @@ export function HamburgerMenu({ open, onClose }: HamburgerMenuProps) {
           </Link>
           )}
 
+          {!embedded && (<>
           {/* Subscription — also reachable from Settings, but surfaced here so
               upgrading is two taps instead of three. */}
           <Link href={isBusiness ? "/coach/plan" : "/subscription"} onClick={onClose}>
@@ -149,6 +152,7 @@ export function HamburgerMenu({ open, onClose }: HamburgerMenuProps) {
               }
             />
           </Link>
+          </>)}
 
           {/* Settings — language, subscription and notifications live here */}
           <Link href="/settings" onClick={onClose}>

@@ -7,6 +7,7 @@ import { useWing } from "@/hooks/useWing";
 import { useLanguage } from "@/lib/i18n";
 import { isNativeApp } from "@/lib/platform";
 import { Switch } from "@/components/ui/Switch";
+import { useEmbedded } from "@/lib/embed";
 import { Avatar } from "@/components/ui/Avatar";
 import { updateNotificationPrefs } from "@/lib/firebase/firestore";
 import type { NotificationPrefs } from "@/types";
@@ -22,6 +23,7 @@ export default function SettingsPage() {
   const { lang, setLang, dir } = useLanguage();
   const isHe = lang === "he";
   const isBusiness = user?.accountType === "business";
+  const embedded = useEmbedded();
 
   // Missing pref = opted in. Start from the stored prefs, defaulting each to true.
   const stored = user?.notificationPrefs ?? {};
@@ -243,8 +245,8 @@ export default function SettingsPage() {
         </section>
       )}
 
-      {/* Subscription */}
-      <section className="bg-wing-surface border border-wing-border rounded-[20px] overflow-hidden">
+      {/* Subscription (hidden inside the club portal) */}
+      {!embedded && <section className="bg-wing-surface border border-wing-border rounded-[20px] overflow-hidden">
         <Link
           href={isBusiness ? "/coach/plan" : "/subscription"}
           className="flex items-center gap-3 p-5 hover:bg-wing-elevated transition-colors"
@@ -255,7 +257,7 @@ export default function SettingsPage() {
           </span>
           <ChevronEnd size={18} className="text-wing-muted" />
         </Link>
-      </section>
+      </section>}
 
       {appVersion && (
         <p className="text-center text-xs text-wing-subtle pt-1">
