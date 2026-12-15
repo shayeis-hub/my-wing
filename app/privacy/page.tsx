@@ -10,7 +10,7 @@ export default function PrivacyPage() {
 
         <div>
           <h1 className="text-2xl font-bold text-slate-800">מדיניות פרטיות</h1>
-          <p className="text-sm text-slate-500 mt-1">עדכון אחרון: ספטמבר 2026</p>
+          <p className="text-sm text-slate-500 mt-1">עדכון אחרון: דצמבר 2026</p>
         </div>
 
         <div className="bg-white rounded-3xl shadow-sm p-6 space-y-5 text-sm text-slate-700 leading-relaxed">
@@ -32,6 +32,7 @@ export default function PrivacyPage() {
           <section className="space-y-2">
             <h2 className="font-bold text-slate-800 text-base">3. שימוש בנתונים</h2>
             <p>הנתונים משמשים אך ורק לצורך מתן השירות: הצגת סיכומי תזונה, שיתוף נתונים בתוך קבוצת התמיכה שלך ("מבנה כנף"), וניתוח AI של ארוחות. אנו לא מוכרים נתונים לצדדים שלישיים.</p>
+            <p>אם הצטרפתם למועדון דרך האתר, האימייל שלכם משמש לחיבור אוטומטי לכנף שבחרתם באפליקציה. בין המערכות מועברים רק האימייל, שם הכנף ומצב החיבור, ולא נתוני בריאות.</p>
           </section>
 
           <section className="space-y-2">

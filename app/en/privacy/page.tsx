@@ -12,7 +12,7 @@ export default function PrivacyEnPage() {
 
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Privacy Policy</h1>
-          <p className="text-sm text-slate-500 mt-1">Last updated: September 2026</p>
+          <p className="text-sm text-slate-500 mt-1">Last updated: December 2026</p>
         </div>
 
         <div className="bg-white rounded-3xl shadow-sm p-6 space-y-5 text-sm text-slate-700 leading-relaxed">
@@ -40,6 +40,7 @@ export default function PrivacyEnPage() {
               <li>To send optional motivational push notifications</li>
               <li>To calculate and display health metrics (BMI, TDEE, calorie targets)</li>
             </ul>
+            <p>If you joined the club through the website, your e-mail address is used to automatically connect you to the wing you chose in the app. Only your e-mail address, the wing name and the connection status are shared between the systems, never health data.</p>
             <p className="mt-1">We do <strong>not</strong> sell your data to third parties.</p>
           </section>
 
