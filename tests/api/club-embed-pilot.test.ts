@@ -18,7 +18,7 @@ const rq = (body: unknown, secret: string | null = SECRET) => new Request("http:
 let fetchFn: any;
 
 beforeEach(() => {
-  process.env.CLUB_LINK_SECRET = SECRET; process.env.CLUB_LINK_ENABLED = "1"; process.env.CLUB_EMBED_ENABLED = "1"; process.env.WINGPACT_API_URL = "https://app.example"; delete process.env.VERCEL_ENV;
+  process.env.CLUB_LINK_SECRET = SECRET; delete process.env.CLUB_LINK_ENABLED; process.env.CLUB_EMBED_ENABLED = "1"; process.env.WINGPACT_API_URL = "https://app.example"; delete process.env.VERCEL_ENV;
   st.fs = makeFs(); st.minted = []; st.uid = "clubU";
   st.fs.data.set("users/appuser1", { wingId: "aw1" });
   st.fs.data.set("wings/aw1", { isClubWing: true, memberIds: ["appuser1"] });

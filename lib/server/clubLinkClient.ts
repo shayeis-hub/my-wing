@@ -35,5 +35,5 @@ export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkS
 export const clubTrackingSyncEnabled = () => process.env.CLUB_TRACKING_SYNC_ENABLED === "1" && linkEnabled();
 export const clubSyncDays = (appUid: string, days: unknown[]) => post("CLUB_API_URL", "/api/v1/internal/club-link/sync", { appUid, days });
 /** Embed pilot: the club API asks Wingpact for a one-time sign-in token for a connected member (server-to-server). */
-export const clubEmbedEnabled = () => process.env.CLUB_EMBED_ENABLED === "1" && linkEnabled();
+export const clubEmbedEnabled = () => process.env.CLUB_EMBED_ENABLED === "1"; // the club API deployment has no CLUB_LINK_ENABLED, so this flag stands alone (the shared secret is still required)
 export const wingpactEmbedToken = (appUid: string) => post("WINGPACT_API_URL", "/api/internal/club/embed-token", { appUid });
