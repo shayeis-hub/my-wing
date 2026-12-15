@@ -13,7 +13,6 @@ import { updateNotificationPrefs } from "@/lib/firebase/firestore";
 import type { NotificationPrefs } from "@/types";
 import { Languages, Bell, Crown, ChevronLeft, ChevronRight, Users, UserPlus, BookOpen } from "lucide-react";
 import toast from "react-hot-toast";
-import { ClubTrackingSyncCard } from "@/components/club/ClubTrackingSyncCard";
 
 type PrefKey = "reminders" | "personal" | "feed" | "meals" | "coachDigest";
 
@@ -148,8 +147,6 @@ export default function SettingsPage() {
           </button>
         </div>
       </section>
-
-      <ClubTrackingSyncCard />
 
       {/* Notifications */}
       <section className="bg-wing-surface border border-wing-border rounded-[20px] p-5 space-y-4">

@@ -40,8 +40,7 @@ export default function PrivacyEnPage() {
               <li>To send optional motivational push notifications</li>
               <li>To calculate and display health metrics (BMI, TDEE, calorie targets)</li>
             </ul>
-            <p>If you joined the club through the website, your e-mail address is used to automatically connect you to the wing you chose in the app. By default only your e-mail address, the wing name and the connection status are shared between the systems.</p>
-            <p>If you turn on tracking data sharing in Settings, your daily water, step count and vegetable servings are also sent to your personal account in the club and shown only to you there, never to your wing. You can turn this off at any time and new sending stops. You can ask us to delete data that was already sent.</p>
+            <p>If you joined the club through the website, your e-mail address is used to automatically connect you to the wing you chose in the app. Only your e-mail address, the wing name and the connection status are shared between the systems, never health data.</p>
             <p className="mt-1">We do <strong>not</strong> sell your data to third parties.</p>
           </section>
 
