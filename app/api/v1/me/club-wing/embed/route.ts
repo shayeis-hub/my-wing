@@ -1,6 +1,6 @@
 import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
 import { seatRef } from "@/lib/server/v1/clubWings";
-import { clubEmbedEnabled, wingpactEmbedToken } from "@/lib/server/clubLinkClient";
+import { allowedBase, clubEmbedEnabled, wingpactEmbedToken } from "@/lib/server/clubLinkClient";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -17,7 +17,7 @@ export async function POST(req: Request) {
     if (!seat || seat.status !== "מחובר" || typeof seat.appUid !== "string") return fail(req, 409, "not_linked", "Not connected to the app", requestId);
     const base = (process.env.WINGPACT_API_URL ?? "").replace(/\/+$/, "");
     const r = await wingpactEmbedToken(seat.appUid);
-    if (!r || !r.ok || typeof r.json?.token !== "string" || !/^https:\/\//.test(base)) return fail(req, 502, "upstream_unavailable", "App unavailable", requestId);
+    if (!r || !r.ok || typeof r.json?.token !== "string" || !allowedBase(base)) return fail(req, 502, "upstream_unavailable", "App unavailable", requestId);
     return json(req, 200, { url: `${base}/embed/start#t=${r.json.token}`, requestId }, requestId);
   });
 }
