@@ -24,8 +24,9 @@ async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, 
     return null;
   }
 }
-export const clubResolve = (email: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/resolve", { email });
-export const clubConfirm = (email: string, appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/confirm", { email, appUid });
+/** `proof` = the one-time e-mail-ownership token from the club portal (used when the account e-mail is not verified); with it `appUid` lets a half-finished link be retried. */
+export const clubResolve = (email: string, proof?: { proof: string; appUid: string }) => post("CLUB_API_URL", "/api/v1/internal/club-link/resolve", proof ? { email, proof: proof.proof, appUid: proof.appUid } : { email });
+export const clubConfirm = (email: string, appUid: string, proof?: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/confirm", proof ? { email, appUid, proof } : { email, appUid });
 export const wingpactCreateWing = (clubWingId: string, name: string) => post("WINGPACT_API_URL", "/api/internal/club/create-wing", { clubWingId, name });
 export const clubDisconnect = (appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/disconnect", { appUid });
 export const wingpactRemoveMember = (appUid: string, appWingId: string) => post("WINGPACT_API_URL", "/api/internal/club/remove-member", { appUid, appWingId });
