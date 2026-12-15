@@ -76,6 +76,10 @@ export default function OnboardingPage() {
   const [wingName, setWingName] = useState("");
   const [wingLoading, setWingLoading] = useState(false);
 
+  // A wing can arrive while this page is open (e.g. the club link joins the member automatically a few seconds
+  // after sign-in). The initial step above is only read once, so move on from the wing step when it appears.
+  useEffect(() => { if (user?.wingId && step === 0) setStep(1); }, [user?.wingId, step]);
+
   // Step 1 — profile
   const [gender, setGender] = useState<UserProfile["gender"]>("male");
   // Reflect the selected gender immediately so onboarding copy (e.g. the finish
