@@ -46,3 +46,22 @@ export async function seatByAppUid(appUid: string): Promise<SeatHit | null> {
 }
 export const entitled = async (uid: string) => canAccess(uid, await isAdminUid(uid), { id: "club-wings", access: "חברים" }, Date.now());
 export { seatRef, validWingId, wingRef };
+
+/**
+ * Proof of e-mail ownership (PR 1 of the e-mail-proof work). A member who presses "continue to the app" in the club portal gets a
+ * one-time token (see me/club-wing/link-token). The Wingpact backend sends it back with resolve/confirm, which lets an app account
+ * whose e-mail is NOT verified (e-mail + password sign-up) connect to the wing that the club already knows belongs to that e-mail.
+ * Stored only as a hash: clubLinkTokens/{sha256hex(token)} = { uid, emailLower, wingId, createdAt, expiresAt, usedAt, appUid }.
+ * The token is bound to the seat (uid, e-mail and wing at issue time), lives PROOF_TTL_MIN minutes and is consumed by confirm.
+ */
+export const PROOF_TTL_MIN = 30;
+const PROOF = /^[A-Za-z0-9_-]{43}$/;
+export const validProof = (v: unknown): v is string => typeof v === "string" && PROOF.test(v);
+export const proofRef = (token: string) => { getAdminApp(); return admin.firestore().doc(`clubLinkTokens/${createHash("sha256").update(token).digest("hex")}`); };
+
+/** Pure decision: does this token document prove `email` for this seat? An unused token must be unexpired; a used one only for the app uid that used it (retries). */
+export function proofValid(t: any, uid: string, seat: any, email: string, now: string, appUid?: string | null): boolean {
+  if (!t || t.emailLower !== email || t.uid !== uid || !seat || t.wingId !== seat.wingId) return false;
+  if (t.usedAt) return typeof appUid === "string" && t.appUid === appUid;
+  return typeof t.expiresAt === "string" && t.expiresAt > now;
+}
