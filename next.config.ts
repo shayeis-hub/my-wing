@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },
     ],
   },
+  // Only the Derech Keva portal (and, in development, localhost) may show Wingpact inside a frame.
+  async headers() {
+    const ancestors = `frame-ancestors 'self' https://club.wingpact.app${process.env.NODE_ENV === "production" ? "" : " http://localhost:* http://127.0.0.1:*"}`;
+    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: ancestors }] }];
+  },
   experimental: {
     serverActions: { bodySizeLimit: "10mb" },
   },
