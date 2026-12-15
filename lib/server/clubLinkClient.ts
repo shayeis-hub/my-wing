@@ -31,9 +31,6 @@ export const wingpactCreateWing = (clubWingId: string, name: string) => post("WI
 export const clubDisconnect = (appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/disconnect", { appUid });
 export const wingpactRemoveMember = (appUid: string, appWingId: string) => post("WINGPACT_API_URL", "/api/internal/club/remove-member", { appUid, appWingId });
 export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkSecret());
-/** Stage 2 tracking sync (app -> club). Only called for a user who gave explicit consent. */
-export const clubTrackingSyncEnabled = () => process.env.CLUB_TRACKING_SYNC_ENABLED === "1" && linkEnabled();
-export const clubSyncDays = (appUid: string, days: unknown[]) => post("CLUB_API_URL", "/api/v1/internal/club-link/sync", { appUid, days });
 /** Embed pilot: the club API asks Wingpact for a one-time sign-in token for a connected member (server-to-server). */
 export const clubEmbedEnabled = () => process.env.CLUB_EMBED_ENABLED === "1"; // the club API deployment has no CLUB_LINK_ENABLED, so this flag stands alone (the shared secret is still required)
 export const wingpactEmbedToken = (appUid: string) => post("WINGPACT_API_URL", "/api/internal/club/embed-token", { appUid });

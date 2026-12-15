@@ -6,7 +6,7 @@ export function makeFs() {
   const docRef = (path: string): any => ({
     path, id: idOf(path),
     get: async () => { stats.reads += 1; return snap(path); },
-    set: async (d: any, o?: any) => { data.set(path, o?.merge && data.has(path) ? { ...structuredClone(data.get(path)), ...structuredClone(d) } : structuredClone(d)); },
+    set: async (d: any) => { data.set(path, structuredClone(d)); },
     update: async (d: any) => { const cur = { ...(data.get(path) ?? {}) }; for (const [k, v] of Object.entries(d)) { if (v === "DEL") delete cur[k]; else cur[k] = structuredClone(v); } data.set(path, cur); },
     delete: async () => { data.delete(path); },
   });
@@ -36,7 +36,6 @@ export function makeFs() {
   };
   const firestore: any = () => ({
     doc: docRef, collection: colRef, collectionGroup: (name: string) => colRef(name, true),
-    getAll: async (...refs: any[]) => Promise.all(refs.map((r: any) => r.get())),
     runTransaction: async (fn: any) => fn({ get: (r: any) => r.get(), set: (r: any, d: any) => r.set(d), delete: (r: any) => r.delete() }),
   });
   firestore.FieldPath = { documentId: () => ({ __docId: true }) };
