@@ -9,7 +9,7 @@ import { createHash } from "crypto";
  */
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
-export const STEP_SOURCES = ["healthkit", "health_connect", "manual"] as const; // priority order, highest first
+export const STEP_SOURCES = ["healthkit", "health_connect", "manual", "club"] as const; // priority order, highest first
 
 type Rule = (v: unknown) => boolean;
 const num = (min: number, max: number): Rule => (v) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -50,10 +50,10 @@ export const parseMealPatch = (body: unknown, uid: string): Parsed<Partial<MealI
   return r;
 };
 
-export type CheckinInput = { localDate: string; mood?: number; energy?: number; waterGlasses?: number; vegetablesServings?: number; sleepHours?: number; notes?: string; revision?: number };
+export type CheckinInput = { localDate: string; mood?: number; energy?: number; waterGlasses?: number; waterMl?: number; mealsCount?: number; focus?: boolean; vegetablesServings?: number; sleepHours?: number; notes?: string; revision?: number };
 export const parseCheckin = (body: unknown): Parsed<CheckinInput> => {
   if (typeof body === "object" && body !== null && ("weightKg" in body || "weight" in body)) return { ok: false, reason: "weight_not_allowed_in_checkin" };
-  return parseWith<CheckinInput>(body, { localDate: date, mood: int(1, 5), energy: int(1, 5), waterGlasses: int(0, 30), vegetablesServings: int(0, 30), sleepHours: num(0, 24), notes: str(1, 500), revision: int(0, 1e9) }, ["localDate"]);
+  return parseWith<CheckinInput>(body, { localDate: date, mood: int(1, 5), energy: int(1, 5), waterGlasses: int(0, 30), waterMl: int(0, 10000), mealsCount: int(0, 30), focus: (v) => typeof v === "boolean", vegetablesServings: int(0, 30), sleepHours: num(0, 24), notes: str(1, 500), revision: int(0, 1e9) }, ["localDate"]);
 };
 
 export type WeightInput = { localDate: string; weightKg: number; occurredAt?: string };
