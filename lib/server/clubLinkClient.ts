@@ -31,3 +31,6 @@ export const wingpactCreateWing = (clubWingId: string, name: string) => post("WI
 export const clubDisconnect = (appUid: string) => post("CLUB_API_URL", "/api/v1/internal/club-link/disconnect", { appUid });
 export const wingpactRemoveMember = (appUid: string, appWingId: string) => post("WINGPACT_API_URL", "/api/internal/club/remove-member", { appUid, appWingId });
 export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkSecret());
+/** Stage 2 tracking sync (app -> club). Only called for a user who gave explicit consent. */
+export const clubTrackingSyncEnabled = () => process.env.CLUB_TRACKING_SYNC_ENABLED === "1" && linkEnabled();
+export const clubSyncDays = (appUid: string, days: unknown[]) => post("CLUB_API_URL", "/api/v1/internal/club-link/sync", { appUid, days });
