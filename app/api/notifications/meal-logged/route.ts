@@ -26,11 +26,17 @@ export async function POST(req: NextRequest) {
     const recipients = memberIds.filter((id) => id && id !== uid);
     if (recipients.length === 0) return NextResponse.json({ ok: true, sent: 0 });
 
+    // Author consent (users/{uid}/clubPrefs/main, default off). Without shareMeals nothing about the meal,
+    // not even that one was logged, goes to other members. Without shareName the author is not named.
+    const sharing = (await db.doc(`users/${uid}/clubPrefs/main`).get()).data()?.sharing ?? {};
+    if (sharing.shareMeals !== true) return NextResponse.json({ ok: true, sent: 0 });
+
     const { name: authorName, gender } = await senderProfile(uid);
     const logged = g3(gender, "הזין", "הזינה", "הזין/ה");
+    const title = sharing.shareName === true ? `${authorName} ${logged} ארוחה` : "נוספה ארוחה במבנה";
 
     // Deep-link straight to the meal (scrolls + highlights it, where you can cheer).
-    let link = `/member/${uid}`;
+    let link = sharing.shareName === true ? `/member/${uid}` : "/meals";
     const mealId = clip(body.mealId, 100);
     if (mealId) {
       const meal = await db.doc(`wings/${wingId}/meals/${mealId}`).get();
@@ -51,7 +57,7 @@ export async function POST(req: NextRequest) {
         try {
           await admin.messaging().send({
             token,
-            notification: { title: `🍽️ ${authorName} ${logged} ארוחה`, body: "רוצה לפרגן? 💛" },
+            notification: { title, body: "רוצה לפרגן?" },
             data: { link, type: "meal_logged" },
             webpush: {
               notification: { icon: "/icons/icon-192.png", dir: "rtl", lang: "he" },

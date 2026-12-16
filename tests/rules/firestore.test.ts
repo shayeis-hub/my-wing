@@ -160,8 +160,8 @@ describe("S-13 step 1: weight logs are private (direct Firebase SDK access)", ()
     await assertSucceeds(deleteDoc(doc(as("alice"), "wings/w1/weightLogs/alice_2026-12-03")));
     await assertFails(setDoc(doc(as("alice"), "wings/w1/weightLogs/x"), { userId: "owner", date: "2026-12-03", weightKg: 1 }));
   });
-  it("UNCHANGED by step 1 (so existing screens keep working): wing-mates still read check-ins, own check-in readable", async () => {
-    await assertSucceeds(getDoc(doc(as("owner"), "wings/w1/checkins/alice_2026-12-01")));
+  it("check-ins are readable by their owner only (wing-mates read them through the consent-aware API, see Sharing V2)", async () => {
+    await assertFails(getDoc(doc(as("owner"), "wings/w1/checkins/alice_2026-12-01")));
     await assertSucceeds(getDoc(doc(as("alice"), "wings/w1/checkins/alice_2026-12-01")));
   });
 });
@@ -186,5 +186,52 @@ describe("B-2: own weight history survives leaving a wing (owner-only read needs
     const own = await assertSucceeds(getDocs(query(collection(as("alice"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
     expect(own.size).toBe(1);
     await assertFails(getDocs(query(collection(as("bob"), "wings/wOld/weightLogs"), where("userId", "==", "alice"))));
+  });
+});
+
+describe("Sharing V2: meals, check-ins and steps are private to the owner (and the owner's active coach)", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "users/alice"), { uid: "alice", coachAccess: { active: true, coachId: "coach1" } });
+      await setDoc(doc(db, "users/owner"), { uid: "owner", coachAccess: { active: false, coachId: "coach1" } });
+      for (const c of ["meals", "checkins", "steps"]) {
+        await setDoc(doc(db, `wings/w1/${c}/a1`), { userId: "alice", date: "2026-12-01", comments: [], reactions: [] });
+        await setDoc(doc(db, `wings/w1/${c}/o1`), { userId: "owner", date: "2026-12-01", comments: [], reactions: [] });
+      }
+    });
+  });
+  for (const c of ["meals", "checkins", "steps"]) {
+    it(`${c}: owner reads own (doc and query); another member, the wing owner and a stranger cannot`, async () => {
+      await assertSucceeds(getDoc(doc(as("alice"), `wings/w1/${c}/a1`)));
+      await assertSucceeds(getDocs(query(collection(as("alice"), `wings/w1/${c}`), where("userId", "==", "alice"))));
+      await assertFails(getDoc(doc(as("owner"), `wings/w1/${c}/a1`)));
+      await assertFails(getDocs(collection(as("alice"), `wings/w1/${c}`)));                                   // unfiltered list = reading others
+      await assertFails(getDocs(query(collection(as("alice"), `wings/w1/${c}`), where("userId", "==", "owner"))));
+      await assertFails(getDoc(doc(as("evil"), `wings/w1/${c}/a1`)));
+    });
+    it(`${c}: the active coach of the owner reads that client's items only`, async () => {
+      await assertSucceeds(getDoc(doc(as("coach1"), `wings/w1/${c}/a1`)));
+      await assertSucceeds(getDocs(query(collection(as("coach1"), `wings/w1/${c}`), where("userId", "==", "alice"))));
+      await assertFails(getDoc(doc(as("coach1"), `wings/w1/${c}/o1`)));                                         // coachAccess.active is false
+      await assertFails(getDoc(doc(as("coach2"), `wings/w1/${c}/a1`)));
+    });
+  }
+  it("a missing document: you may read your own deterministic id (screens listen to today's check-in), never probe another member's", async () => {
+    for (const c of ["checkins", "steps"]) {
+      await assertSucceeds(getDoc(doc(as("alice"), `wings/w1/${c}/alice_2030-01-01`)));
+      await assertFails(getDoc(doc(as("alice"), `wings/w1/${c}/owner_2030-01-01`)));
+    }
+    await assertFails(getDoc(doc(as("alice"), "wings/w1/meals/nope")));
+  });
+  it("writes that existing screens rely on still work: comment and react on another member's meal (no read needed)", async () => {
+    await assertSucceeds(updateDoc(doc(as("owner"), "wings/w1/meals/a1"), { comments: [{ authorId: "owner", text: "יפה" }] }));
+    await assertSucceeds(updateDoc(doc(as("owner"), "wings/w1/checkins/a1"), { reactions: [{ userId: "owner", type: "heart" }] }));
+    await assertFails(updateDoc(doc(as("evil"), "wings/w1/meals/a1"), { comments: [] }));
+  });
+  it("posts, prompts and wing members are unchanged (deliberate acts stay readable to members)", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "wings/w1/posts/p1"), { userId: "alice", text: "hi" }); });
+    await assertSucceeds(getDoc(doc(as("owner"), "wings/w1/posts/p1")));
+    await assertSucceeds(getDoc(doc(as("owner"), "wings/w1")));
   });
 });

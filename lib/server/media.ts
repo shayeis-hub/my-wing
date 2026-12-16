@@ -56,7 +56,12 @@ export async function authorizeMedia(
   const isPrivate = d.visibility === "private";
   if (!isPrivate) {
     const members = await wingMembers(c, ref.wingId);
-    if (members && members.includes(requester) && members.includes(owner)) return { ok: true, path };
+    if (members && members.includes(requester) && members.includes(owner)) {
+      // A member's meal photo reaches other members only with that member's consent (privacy by default).
+      if (ref.kind !== "meal") return { ok: true, path };
+      const s = (await admin.firestore().doc(`users/${owner}/clubPrefs/main`).get()).data()?.sharing;
+      if (s?.shareMeals === true && s?.sharePhotos === true) return { ok: true, path };
+    }
   }
   if (ref.kind === "meal") {
     const ca = (await userDoc(c, owner))?.coachAccess;

@@ -3,6 +3,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Sharing V2: a member's meals / check-ins / steps are readable only by the owner and by the owner's active coach
+    // (coachAccess is the client's own act: joining via the invite). Other wing members read them ONLY through the
+    // consent-aware API (/api/v1/wings/:id/*), which applies users/{uid}/clubPrefs sharing at read time.
+    function ownerOrCoach(ownerId) {
+      return request.auth != null && (
+        request.auth.uid == ownerId ||
+        (exists(/databases/$(database)/documents/users/$(ownerId)) &&
+         get(/databases/$(database)/documents/users/$(ownerId)).data.get('coachAccess', {}).get('active', false) == true &&
+         get(/databases/$(database)/documents/users/$(ownerId)).data.get('coachAccess', {}).get('coachId', '') == request.auth.uid));
+    }
+
     function isAdmin() {
       return request.auth != null &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
@@ -133,8 +144,7 @@ service cloud.firestore {
       // check wing membership, with no check that the acting user matched
       // the meal's own userId (found via QA, 2026-09).
       match /meals/{mealId} {
-        allow read: if request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow read: if resource != null && ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
@@ -149,8 +159,9 @@ service cloud.firestore {
       // Check-ins: same reasoning as meals (encouragements is this
       // collection's equivalent of comments).
       match /checkins/{checkinId} {
-        allow read: if request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow read: if resource == null
+          ? (request.auth != null && checkinId.matches(request.auth.uid + '_.*'))
+          : ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
@@ -164,8 +175,9 @@ service cloud.firestore {
 
       // Steps: members can read; only owner can write their own entry
       match /steps/{stepId} {
-        allow read: if request.auth != null &&
-          request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
+        allow read: if resource == null
+          ? (request.auth != null && stepId.matches(request.auth.uid + '_.*'))
+          : ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
