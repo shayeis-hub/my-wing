@@ -257,11 +257,14 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
 
           {/* Macros footer */}
           <div className="flex items-center justify-between px-3 py-2.5 border-t border-wing-border">
+            {/* Macros are absent on other members' meals (not shared). */}
+            {typeof meal.analysis.protein === "number" ? (
             <div className="flex gap-3 font-mono text-xs tracking-[0.04em]">
               <span style={{ color: "#d4541a" }}>P {meal.analysis.protein}</span>
               <span style={{ color: "#c79a00" }}>C {meal.analysis.carbs}</span>
               <span style={{ color: "#2f8d5f" }}>F {meal.analysis.fat}</span>
             </div>
+            ) : <div />}
             {comments.length > 0 && (
               <button
                 className="flex items-center gap-1 text-xs text-wing-muted"
@@ -341,11 +344,13 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
               </p>
             </div>
             <p className="text-sm font-semibold text-wing-ink truncate leading-tight">{meal.analysis.description}</p>
+            {typeof meal.analysis.protein === "number" && (
             <div className="flex gap-2 mt-0.5 font-mono text-[11px] tracking-[0.04em]">
               <span style={{ color: "#d4541a" }}>P {meal.analysis.protein}</span>
               <span style={{ color: "#c79a00" }}>C {meal.analysis.carbs}</span>
               <span style={{ color: "#2f8d5f" }}>F {meal.analysis.fat}</span>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -491,6 +496,7 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
                 </div>
 
                 {/* Macros */}
+                {typeof meal.analysis.protein === "number" && (
                 <div className="grid grid-cols-3 gap-3">
                   {[
                     { label: t("ob_protein") as string, value: meal.analysis.protein, bg: "#fff0eb", color: "#d4541a" },
@@ -503,6 +509,7 @@ export function MealCard({ meal, currentUserId, currentUserName, isViewerAdmin =
                     </div>
                   ))}
                 </div>
+                )}
 
                 {/* Fiber + health score */}
                 <div className="flex gap-3 text-sm text-wing-muted">

@@ -217,6 +217,13 @@ describe("Sharing V2: meals, check-ins and steps are private to the owner (and t
       await assertFails(getDoc(doc(as("coach2"), `wings/w1/${c}/a1`)));
     });
   }
+  it("a missing document: you may read your own deterministic id (screens listen to today's check-in), never probe another member's", async () => {
+    for (const c of ["checkins", "steps"]) {
+      await assertSucceeds(getDoc(doc(as("alice"), `wings/w1/${c}/alice_2030-01-01`)));
+      await assertFails(getDoc(doc(as("alice"), `wings/w1/${c}/owner_2030-01-01`)));
+    }
+    await assertFails(getDoc(doc(as("alice"), "wings/w1/meals/nope")));
+  });
   it("writes that existing screens rely on still work: comment and react on another member's meal (no read needed)", async () => {
     await assertSucceeds(updateDoc(doc(as("owner"), "wings/w1/meals/a1"), { comments: [{ authorId: "owner", text: "יפה" }] }));
     await assertSucceeds(updateDoc(doc(as("owner"), "wings/w1/checkins/a1"), { reactions: [{ userId: "owner", type: "heart" }] }));

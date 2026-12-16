@@ -26,7 +26,7 @@ const fix = <T extends { createdAtMs?: number | null }>(o: T) => ({ ...o, create
 
 const normMeal = (m: Record<string, unknown>): Meal => {
   const x = fix(m as { createdAtMs?: number }) as unknown as Meal;
-  x.analysis = { ...{ protein: 0, carbs: 0, fat: 0, fiber: 0, items: [], healthScore: 0 }, ...(x.analysis as object) } as unknown as Meal["analysis"];
+  x.analysis = { ...{ items: [], healthScore: 0 }, ...(x.analysis as object) } as unknown as Meal["analysis"];
   return x;
 };
 

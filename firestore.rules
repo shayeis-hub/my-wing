@@ -144,7 +144,7 @@ service cloud.firestore {
       // check wing membership, with no check that the acting user matched
       // the meal's own userId (found via QA, 2026-09).
       match /meals/{mealId} {
-        allow read: if ownerOrCoach(resource.data.userId);
+        allow read: if resource != null && ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
@@ -159,7 +159,9 @@ service cloud.firestore {
       // Check-ins: same reasoning as meals (encouragements is this
       // collection's equivalent of comments).
       match /checkins/{checkinId} {
-        allow read: if ownerOrCoach(resource.data.userId);
+        allow read: if resource == null
+          ? (request.auth != null && checkinId.matches(request.auth.uid + '_.*'))
+          : ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;
@@ -173,7 +175,9 @@ service cloud.firestore {
 
       // Steps: members can read; only owner can write their own entry
       match /steps/{stepId} {
-        allow read: if ownerOrCoach(resource.data.userId);
+        allow read: if resource == null
+          ? (request.auth != null && stepId.matches(request.auth.uid + '_.*'))
+          : ownerOrCoach(resource.data.userId);
         allow create: if request.auth != null &&
           request.auth.uid == request.resource.data.userId &&
           request.auth.uid in get(/databases/$(database)/documents/wings/$(wingId)).data.memberIds;

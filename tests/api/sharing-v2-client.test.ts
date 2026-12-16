@@ -31,7 +31,7 @@ describe("sharing V2 client", () => {
     vi.stubGlobal("fetch", reply(200, { items: [{ id: "m1", userId: "bob", createdAtMs: 5000, analysis: { description: "סלט", calories: 300 } }] }));
     const [m] = await projMeals("w1");
     expect(m.createdAt.toMillis()).toBe(5000); expect(m.createdAt.toDate().getTime()).toBe(5000);
-    expect(m.analysis.items).toEqual([]); expect(m.analysis.calories).toBe(300);
+    expect(m.analysis.items).toEqual([]); expect(m.analysis.protein).toBeUndefined(); expect(m.analysis.calories).toBe(300);
   });
   it("403 maps to permission-denied, and the wing id is encoded in the URL", async () => {
     const f = reply(403, { message: "Not a member" }); vi.stubGlobal("fetch", f);
