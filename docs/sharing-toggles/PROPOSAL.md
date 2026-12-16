@@ -89,3 +89,7 @@
 
 ## 6. מה לא נעשה
 לא נגעתי בקוד ייצור, ב-`firestore.rules`, ב-`.claude/` או ב-`design/`. אין פריסה ואין מיזוג.
+
+## 7. התקדמות (שלב 1)
+- **בוצע:** `app/api/notifications/meal-logged` נאכף לפי הסכמת המחבר (`clubPrefs/main`): בלי `shareMeals` לא נשלחת התראה בכלל; בלי `shareName` הטקסט "נוספה ארוחה במבנה" וה-link בלי uid; הוסרו האימוג'ים. בדיקות: `tests/api/meal-logged-consent.test.ts`. כל `tests/api` עובר (464) וגם `tsc`.
+- **נותר בשלב 1 (הקרנות בשרת):** שבעה מסכים וה-hook `useMeals` קוראים היום ישירות נתוני אחרים: `calendar`, `challenges/[id]`, `checkin`, `dashboard`, `feed`, `steps`, `wing`, `hooks/useMeals.ts`. גם מסמך `wings/{id}` חושף `members[].displayName/photoURL` לכל חבר, ולכן `shareName` דורש הקרנה גם שם. מוצע לחלק לנתיבי `GET /api/v1/wings/:id/...` לפי נושא (ארוחות, התקדמות וצעדים, חברים) ולהרחיב את `feed` הקיים ולא לשכפל.
