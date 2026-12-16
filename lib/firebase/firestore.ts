@@ -329,6 +329,10 @@ export async function getTodayCheckin(
   date: string
 ): Promise<DailyCheckin | null> {
   const id = `${userId}_${date}`;
+  // Another member's check-in is only available through the consent-aware API.
+  if (sharingV2() && auth.currentUser?.uid !== userId) {
+    return (await projCheckins(wingId, date)).find((c) => c.userId === userId) ?? null;
+  }
   const snap = await getDoc(doc(db, "wings", wingId, "checkins", id));
   return snap.exists()
     ? { ...(snap.data() as Omit<DailyCheckin, "id">), id: snap.id }

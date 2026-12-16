@@ -15,7 +15,7 @@ import { Languages, Bell, Crown, ChevronLeft, ChevronRight, Users, UserPlus, Boo
 import { sharingV2 } from "@/lib/firebase/wingReads";
 import { Accordion } from "@/components/settings/Accordion";
 import { SharingSection, sharingSummary } from "@/components/settings/SharingSection";
-import type { SharingState } from "@/lib/sharingPrefs";
+import { loadSharing, type SharingState } from "@/lib/sharingPrefs";
 import toast from "react-hot-toast";
 
 type PrefKey = "reminders" | "personal" | "feed" | "meals" | "coachDigest";
@@ -41,6 +41,11 @@ export default function SettingsPage() {
   const v2 = sharingV2();
   const [openArea, setOpenArea] = useState<"notif" | "share" | null>(null);
   const [sharing, setSharing] = useState<SharingState | null>(null);
+  // Load the sharing state up front so the closed accordion can show its summary.
+  useEffect(() => {
+    if (!v2 || !firebaseUser) return;
+    loadSharing().then(setSharing, () => {});
+  }, [v2, firebaseUser]);
   const [mealsMuted, setMealsMuted] = useState<string[]>(stored.mealsMuted ?? []);
 
   const [appVersion, setAppVersion] = useState<{ version: string; build: string } | null>(null);

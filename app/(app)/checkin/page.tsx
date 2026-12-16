@@ -883,7 +883,7 @@ function CheckinPageInner() {
                     <span className="flex items-center gap-0.5"><Leaf size={11} />{c.vegetablesServings}</span>
                     {c.steps ? <span className="flex items-center gap-0.5"><Footprints size={11} />{c.steps.toLocaleString()}</span> : null}
                     {(c.workouts?.length || c.workout?.done) ? <Dumbbell size={11} /> : null}
-                    <span className="w-3 h-3 rounded-full inline-block" style={{ background: moods.find((m) => m.value === c.mood)?.color ?? "#eab308" }} />
+                    {c.mood != null && <span className="w-3 h-3 rounded-full inline-block" style={{ background: moods.find((m) => m.value === c.mood)?.color ?? "#eab308" }} />}
                   </div>
                 </div>
                 {(c.workouts?.length ? c.workouts : c.workout?.done ? [c.workout] : []).map((w, wi) => w.description ? (

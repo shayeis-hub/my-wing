@@ -163,11 +163,14 @@ function MemberPageInner() {
                   : "—"}
               </p>
             </div>
+            {/* Mood is never shared with other members (absent from the consent-aware API). */}
+            {checkin.mood != null && (
             <div className="bg-wing-elevated border border-wing-border rounded-2xl p-3 text-center">
               <p className="text-xl leading-none mt-0.5">
-                {MOOD_EMOJIS[(checkin.mood ?? 3) - 1]}
+                {MOOD_EMOJIS[checkin.mood - 1]}
               </p>
             </div>
+            )}
           </div>
           {checkin.workout?.done && (
             <div className="flex items-center gap-2 text-sm text-wing-muted">
