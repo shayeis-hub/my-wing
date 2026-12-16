@@ -1,5 +1,6 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { membershipAccess, type MembershipDoc } from "@/lib/server/v1/membership";
+import { signPath } from "@/lib/server/media";
 
 /**
  * Derech Keva content module (CMS + member library), server side.
@@ -19,21 +20,50 @@ import { membershipAccess, type MembershipDoc } from "@/lib/server/v1/membership
  * When the contract is activated (separate approval) canAccess() is the single place to switch.
  */
 
-export const KINDS = ["מאמר", "קורס", "הקלטה", "מדריך", "מתכון"] as const;
+export const KINDS = ["מאמר", "קורס", "הקלטה", "מדריך", "מתכון", "ספר"] as const;
 export const TOPICS = ["הרגלים", "תזונה", "תנועה", "שינה", "התמדה", "אחר"] as const;
 export const ACCESS = ["חברים", "חינם", "רכישה נפרדת"] as const;
 export const STATUSES = ["טיוטה", "פורסם", "ארכיון"] as const;
-export const LIMITS = { title: 120, summary: 280, body: 20000, source: 300, lessons: 60, minutes: 600, url: 1000, totalBody: 300000 };
+export const BOOK_HOSTS = ["bookpod.co.il"] as const;
+export const BOOK_MAX_PRICE = 10000;
+export const COVER_URL_TTL_SECONDS = 3600;
+export const LIMITS = { discountCode: 40, title: 120, summary: 280, body: 20000, source: 300, lessons: 60, minutes: 600, url: 1000, totalBody: 300000 };
 
 export type Lesson = { id: string; title: string; summary: string; body: string; mediaKind: "" | "video" | "audio"; mediaUrl: string; minutes: number };
+export type Book = { buyUrl: string; price: number; discountCode: string };
 export type ContentFields = {
   title: string; kind: (typeof KINDS)[number]; topic: (typeof TOPICS)[number]; access: (typeof ACCESS)[number];
-  price: number; summary: string; body: string; source: string; lessonItems: Lesson[];
+  price: number; summary: string; body: string; source: string; lessonItems: Lesson[]; book?: Book;
 };
 
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : null);
 const SAFE_URL = /^https?:\/\/[^\s<>"']{1,1000}$/i;
+const DISCOUNT_CODE = /^[A-Za-z0-9_\-\u05D0-\u05EA]{1,40}$/;
+const hostAllowed = (h: string) => BOOK_HOSTS.some((a) => h === a || h.endsWith("." + a));
+
+/** The external buy link: https only, no credentials, one approved seller host. Empty is allowed for drafts. */
+export function parseBuyUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (s === "") return "";
+  if (s.length > LIMITS.url || /\s/.test(s)) return null;
+  let u: URL; try { u = new URL(s); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || !hostAllowed(u.hostname.toLowerCase())) return null;
+  return u.toString();
+}
+
+export function parseBook(raw: any): { ok: true; v: Book } | { ok: false; reason: string } {
+  if (raw === undefined || raw === null) return { ok: true, v: { buyUrl: "", price: 0, discountCode: "" } };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "book" };
+  const buyUrl = parseBuyUrl(raw.buyUrl ?? ""); if (buyUrl === null) return { ok: false, reason: "book.buyUrl" };
+  const price = raw.price === undefined || raw.price === null || raw.price === "" ? 0 : Number(raw.price);
+  if (!Number.isFinite(price) || price < 0 || price > BOOK_MAX_PRICE || Math.abs(price * 100 - Math.round(price * 100)) > 1e-6) return { ok: false, reason: "book.price" };
+  const code = typeof (raw.discountCode ?? "") === "string" ? String(raw.discountCode ?? "").trim() : null;
+  if (code === null || (code !== "" && !DISCOUNT_CODE.test(code))) return { ok: false, reason: "book.discountCode" };
+  return { ok: true, v: { buyUrl, price: Math.round(price * 100) / 100, discountCode: code } };
+}
+
 const LESSON_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 export function parseLesson(raw: any, i: number): { ok: true; v: Lesson } | { ok: false; reason: string } {
@@ -60,13 +90,16 @@ export function parseContent(raw: any): { ok: true; v: ContentFields } | { ok: f
   const title = str(raw.title, LIMITS.title)?.trim(); if (!title) return { ok: false, reason: "title" };
   const kind = oneOf(raw.kind ?? "מאמר", KINDS); if (!kind) return { ok: false, reason: "kind" };
   const topic = oneOf(raw.topic ?? "הרגלים", TOPICS); if (!topic) return { ok: false, reason: "topic" };
-  const access = oneOf(raw.access ?? "חברים", ACCESS); if (!access) return { ok: false, reason: "access" };
-  const price = raw.price === undefined || raw.price === "" ? 0 : Number(raw.price);
+  const isBook = kind === "ספר";
+  const access = isBook ? "חינם" : oneOf(raw.access ?? "חברים", ACCESS); if (!access) return { ok: false, reason: "access" };
+  const price = isBook || raw.price === undefined || raw.price === "" ? 0 : Number(raw.price);
   if (!Number.isFinite(price) || price < 0 || price > 100000) return { ok: false, reason: "price" };
   if (access === "רכישה נפרדת" && !(price > 0)) return { ok: false, reason: "price required for paid access" };
   const summary = str(raw.summary ?? "", LIMITS.summary); if (summary === null) return { ok: false, reason: "summary" };
   const body = str(raw.body ?? "", LIMITS.body); if (body === null) return { ok: false, reason: "body too long" };
   const source = str(raw.source ?? "", LIMITS.source); if (source === null) return { ok: false, reason: "source" };
+  if (!isBook && raw.book !== undefined && raw.book !== null) return { ok: false, reason: "book only for books" };
+  const book = isBook ? parseBook(raw.book) : null; if (book && !book.ok) return book;
   const rawLessons = raw.lessonItems ?? [];
   if (!Array.isArray(rawLessons) || rawLessons.length > LIMITS.lessons) return { ok: false, reason: "lessonItems" };
   if (kind !== "קורס" && rawLessons.length) return { ok: false, reason: "lessons only for courses" };
@@ -80,12 +113,16 @@ export function parseContent(raw: any): { ok: true; v: ContentFields } | { ok: f
     seen.add(p.v.id); total += p.v.body.length + p.v.summary.length; lessonItems.push(p.v);
   }
   if (total > LIMITS.totalBody) return { ok: false, reason: "content too large" };
-  return { ok: true, v: { title, kind, topic, access, price, summary: summary.trim(), body, source, lessonItems } };
+  return { ok: true, v: { title, kind, topic, access, price, summary: summary.trim(), body, source, lessonItems, ...(book && book.ok ? { book: book.v } : {}) } };
 }
 
 /** Extra rules that apply only when publishing (members must never see an empty page). */
 export function publishProblem(c: ContentFields): string | null {
   if (!c.summary.trim()) return "summary required to publish";
+  if (c.kind === "ספר") {
+    if (!c.book?.buyUrl) return "a book needs a buy link to publish";
+    if (!(c.book.price > 0)) return "a book needs a price to publish";
+  }
   if (c.kind === "קורס") return c.lessonItems.length ? null : "a course needs at least one lesson to publish";
   return c.body.trim() ? null : "body required to publish";
 }
@@ -145,6 +182,28 @@ export const summaryOf = (id: string, c: any) => ({
   id, title: c.title, kind: c.kind, topic: c.topic, access: c.access, price: c.price, summary: c.summary,
   lessonCount: lessonCount(c), totalMinutes: totalMinutes(c), publishedAt: c.publishedAt ?? null,
 });
+
+/** A short-lived signed read URL for the stored cover, or "" (never throws: a missing image must not break the page). */
+export async function coverUrlFor(cover: { path?: string } | null | undefined): Promise<string> {
+  if (!cover?.path) return "";
+  try { return (await signPath(cover.path, COVER_URL_TTL_SECONDS)).url; } catch { return ""; }
+}
+
+/** What members get: the book block carries a signed cover URL; the storage path itself is never exposed. */
+export async function memberView<T extends { cover?: unknown; book?: Book }>(c: T): Promise<Omit<T, "cover">> {
+  const { cover, ...rest } = c as any;
+  if (rest.kind === "ספר" && rest.book) rest.book = { ...rest.book, coverUrl: await coverUrlFor(cover) };
+  return rest;
+}
+export async function memberSummary(id: string, c: any) {
+  const s: any = summaryOf(id, c);
+  if (c.kind === "ספר" && c.book) s.book = { ...c.book, coverUrl: await coverUrlFor(c.cover) };
+  return s;
+}
+export async function adminView(id: string, doc: any) {
+  const { cover, ...rest } = doc;
+  return { id, ...rest, coverUrl: await coverUrlFor(cover), hasCover: !!cover?.path };
+}
 
 import { fail, withAuth } from "@/lib/server/v1/http";
 export function withAdmin(req: Request, fn: (uid: string, requestId: string) => Promise<Response>): Promise<Response> {

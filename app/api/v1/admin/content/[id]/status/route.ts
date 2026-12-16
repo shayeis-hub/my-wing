@@ -1,7 +1,7 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
-import { audit, itemRef, publishProblem, publishedRef, validId, withAdmin, nowIso, parseContent } from "@/lib/server/v1/content";
+import { adminView, audit, itemRef, publishProblem, publishedRef, validId, withAdmin, nowIso, parseContent } from "@/lib/server/v1/content";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -34,7 +34,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         if (!p.ok) return { invalid: p.reason } as const;
         const problem = publishProblem(p.v);
         if (problem) return { invalid: problem } as const;
-        tx.set(pref, { ...p.v, publishedAt: now, sourceRevision: cur.revision });
+        tx.set(pref, { ...p.v, ...(cur.cover ? { cover: cur.cover } : {}), publishedAt: now, sourceRevision: cur.revision });
         const next = { ...cur, status: "פורסם", pendingChanges: false, publishedAt: now, revision: cur.revision + 1, updatedAt: now };
         tx.set(ref, next);
         return { next } as const;
@@ -48,6 +48,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if ("conflict" in out) return fail(req, 409, "revision_conflict", `Current revision is ${out.conflict}`, requestId);
     if ("invalid" in out) return fail(req, 422, "not_publishable", String(out.invalid), requestId);
     await audit(db, uid, action, { contentId: id }, requestId);
-    return json(req, 200, { id, ...out.next, requestId }, requestId);
+    return json(req, 200, { ...(await adminView(id, out.next)), requestId }, requestId);
   });
 }

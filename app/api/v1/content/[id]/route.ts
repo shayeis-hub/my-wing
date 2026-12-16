@@ -1,5 +1,5 @@
 import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
-import { canAccess, isAdminUid, publishedRef, validId } from "@/lib/server/v1/content";
+import { canAccess, isAdminUid, memberView, publishedRef, validId } from "@/lib/server/v1/content";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -13,6 +13,6 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!s.exists) return fail(req, 404, "not_found", "Not found", requestId);
     const c = s.data() as any;
     if (!(await canAccess(uid, await isAdminUid(uid), { id, access: c.access }))) return fail(req, 404, "not_found", "Not found", requestId);
-    return json(req, 200, { id, ...c, requestId }, requestId);
+    return json(req, 200, { id, ...(await memberView(c)), requestId }, requestId);
   });
 }
