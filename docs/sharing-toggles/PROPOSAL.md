@@ -92,4 +92,13 @@
 
 ## 7. התקדמות (שלב 1)
 - **בוצע:** `app/api/notifications/meal-logged` נאכף לפי הסכמת המחבר (`clubPrefs/main`): בלי `shareMeals` לא נשלחת התראה בכלל; בלי `shareName` הטקסט "נוספה ארוחה במבנה" וה-link בלי uid; הוסרו האימוג'ים. בדיקות: `tests/api/meal-logged-consent.test.ts`. כל `tests/api` עובר (464) וגם `tsc`.
-- **נותר בשלב 1 (הקרנות בשרת):** שבעה מסכים וה-hook `useMeals` קוראים היום ישירות נתוני אחרים: `calendar`, `challenges/[id]`, `checkin`, `dashboard`, `feed`, `steps`, `wing`, `hooks/useMeals.ts`. גם מסמך `wings/{id}` חושף `members[].displayName/photoURL` לכל חבר, ולכן `shareName` דורש הקרנה גם שם. מוצע לחלק לנתיבי `GET /api/v1/wings/:id/...` לפי נושא (ארוחות, התקדמות וצעדים, חברים) ולהרחיב את `feed` הקיים ולא לשכפל.
+- **בוצע (הקרנות):** `lib/server/v1/appShare.ts` ונתיבי `GET /api/v1/wings/:id/{members,meals,checkins,steps,posts}`. כולם: בדיקת חברות (403 אחיד), הסכמה נטענת בכל בקשה מ-`clubPrefs/main` (ברירת מחדל פרטי), פריטי המבקש תמיד מלאים, פריטי אחרים רק לפי הסכמה ורק שדות מותרים:
+  - ארוחות (`shareMeals`): סוג, שעה, תאריך, תיאור, קלוריות, ציון בריאות, תגובות ותגובות-אימוג'י קיימות; בלי הערות, מאקרו וטיפים; תמונה רק עם `sharePhotos` ובלי `visibility: private`.
+  - צ'ק-אין וצעדים (`shareProgress`): תאריך, צעדים, מים, ירקות, עידודים ותגובות; בלי מצב רוח, הערות, אימונים, סיכום יום ומשקל.
+  - פוסטים: תמיד גלויים (פעולה יזומה); שם ותמונת המחבר לפי `shareName`.
+  - חברים ושמות בכל הפריטים: "מישהו במבנה" ובלי תמונה כשאין `shareName`. ה-uid נשאר, כי מסכים קיימים תלויים בו (קישור לחבר, עידוד), והוא כבר גלוי היום לחברי המבנה.
+  - זמנים מוחזרים כ-`createdAtMs` (לא Timestamp), והלקוח יתאים בשלב 2.
+- **בוצע (מדיה):** `authorizeMedia` ב-`lib/server/media.ts` מחייב עכשיו `shareMeals` ו-`sharePhotos` של הבעלים לתמונת ארוחה שנחשפת לחבר אחר (פוסטים ומאמן ללא שינוי). בלי זה, אפשר היה לבקש URL חתום ישירות.
+- בדיקות: `tests/api/app-share-projection.test.ts` ו-`media.test.ts`. כל `tests/api` עובר (474) וגם `tsc`.
+- **לא בוצע, שלב 2:** העברת המסכים לנתיבים החדשים (`calendar`, `challenges/[id]`, `checkin`, `dashboard`, `feed`, `steps`, `wing`, `useMeals`), ובהם גם ממשק ההגדרות. `getMonthCheckins` ו-`getUserCheckinDates` (נתוני עצמי?) לא נבדקו. תגובות ועידודים נשארים כתיבה ישירה.
+- **סיכון ידוע:** `wallMessages` ו-`challenges.progress` עדיין נקראים ישירות ולא הוקרנו (קיר = פעולה יזומה; אתגר דורש החלטה).
