@@ -102,3 +102,12 @@
 - בדיקות: `tests/api/app-share-projection.test.ts` ו-`media.test.ts`. כל `tests/api` עובר (474) וגם `tsc`.
 - **לא בוצע, שלב 2:** העברת המסכים לנתיבים החדשים (`calendar`, `challenges/[id]`, `checkin`, `dashboard`, `feed`, `steps`, `wing`, `useMeals`), ובהם גם ממשק ההגדרות. `getMonthCheckins` ו-`getUserCheckinDates` (נתוני עצמי?) לא נבדקו. תגובות ועידודים נשארים כתיבה ישירה.
 - **סיכון ידוע:** `wallMessages` ו-`challenges.progress` עדיין נקראים ישירות ולא הוקרנו (קיר = פעולה יזומה; אתגר דורש החלטה).
+
+## 8. התקדמות (שלב 2)
+- **דגל יחיד: `NEXT_PUBLIC_SHARING_V2=1`** (ברירת מחדל כבוי, ואז ההתנהגות והמסכים זהים לקיים). המשתנה לא הוגדר באף סביבה.
+- **שכבת הנתונים:** `lib/firebase/wingReads.ts` ו-delegation בראש הפונקציות ב-`lib/firebase/firestore.ts` (`subscribeToWing`, `subscribeToMeals`, `getWingMeals`, `getUserTodayMeals`, `getWingCheckins`, `getMonthCheckins`, `getWingSteps`, `getUserCheckinDates`, `getWingPosts`, `getWingCheckinsRange`, `getWingStepsRange`, `getGroupEnergy`, `getMemberRecentMeals`). המסכים עצמם לא שונו. החזרות נראות כמו Timestamp ויש ברירות מחדל לשדות ניתוח חסרים.
+- **שינויי התנהגות בדגל:** רשימת הארוחות היא polling כל 20 שניות ובחזרה לחזית (אין listener חי); שמות החברים ב-`useWing` עוברים הסתרה לפי הסכמה, ובכשל ההסתרה כולם אנונימיים; ספירות "אנרגיית מבנה" משקפות רק מה שמשותף.
+- **ההגדרות:** `components/settings/Accordion.tsx`, `SharingSection.tsx` ו-`lib/sharingPrefs.ts` (קורא וכותב את `/v1/me/preferences` עם `revision`, 409 טוען מחדש). בדגל: שני אזורים נפתחים (אחד בכל פעם) לפי המוקאפ והטקסטים המאושרים. כיבוי "ארוחות" מכבה גם "תמונות ארוחה".
+- **נתיבי `checkins` ו-`steps`:** תומכים גם ב-`from`/`to` (עד 62 יום); `members` מחזיר `progressShared`.
+- בדיקות: 480 ב-`tests/api`, `tsc` נקי, `next build` עבר (עם ערכי Firebase דמה ו-emulator, בלי לקרוא `.env.local`).
+- **לא בוצע/לא נבדק:** בדיקה על מסך (דפדפן או נייטיב) כי אין חיבור Firebase בסביבה זו; `wallMessages` ו-`challenges` (`progress`) עדיין ישירים; קריאות ישירות שנשארו הן בעיקר נתוני עצמי (`getRecentEncouragementsForUser`, `getTodayCheckin`). לפני שלב 3 צריך לסרוק שאין עוד קריאה ישירה לנתוני אחרים (כולל `member/[uid]`).

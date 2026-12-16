@@ -83,6 +83,13 @@ describe("consent projections of a wing", () => {
     m = (await get("members")).j.items;
     expect(m.find((x: any) => x.uid === "bob")).toMatchObject({ displayName: "בוב", photoURL: "pb" });
   });
+  it("range queries work and are capped", async () => {
+    share("bob", { shareProgress: true });
+    expect((await get("steps", "?from=2026-12-01&to=2026-12-31")).j.items).toHaveLength(1);
+    expect((await get("steps", "?from=2026-12-17&to=2026-12-31")).j.items).toHaveLength(0);
+    expect((await get("checkins", "?from=2026-01-01&to=2026-12-31")).status).toBe(400);
+    expect((await get("checkins", "?from=2026-12-10&to=2026-12-01")).status).toBe(400);
+  });
   it("checkins/steps require a valid date", async () => {
     expect((await get("checkins")).status).toBe(400);
     expect((await get("steps", "?date=bad")).status).toBe(400);

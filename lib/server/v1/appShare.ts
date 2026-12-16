@@ -50,7 +50,7 @@ export const nameFor = (c: WingCtx, owner: string, stored?: string) => (can(c, o
 
 export function projectMember(c: WingCtx, m: string) {
   const shown = can(c, m, "shareName");
-  return { uid: m, mine: m === c.uid, displayName: nameFor(c, m), photoURL: shown ? c.names.get(m)?.photo ?? null : null };
+  return { uid: m, mine: m === c.uid, displayName: nameFor(c, m), photoURL: shown ? c.names.get(m)?.photo ?? null : null, progressShared: can(c, m, "shareProgress") };
 }
 
 const pick = (o: Record<string, unknown>, keys: string[]) => { const r: Record<string, unknown> = {}; for (const k of keys) if (o[k] !== undefined) r[k] = o[k]; return r; };

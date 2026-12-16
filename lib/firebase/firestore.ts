@@ -25,6 +25,10 @@ export { WeightPartialSaveError } from "@/lib/utils/personalWeight";
 import { CLIENT_BUILD } from "@/lib/clientBuild";
 import { clearDraft, clearDraftIf, stashDraft, readDraft, pendingDraftIds, draftAction } from "@/lib/utils/checkinDraft";
 import { db, auth } from "./config";
+import { sharingV2, projMeals, projCheckins, projSteps, projPosts, maskWingMembers } from "./wingReads";
+
+const dayStr = (d: Date) => d.toISOString().slice(0, 10);
+const daysAgo = (n: number) => dayStr(new Date(Date.now() - n * 86_400_000));
 import type {
   Wing,
   Meal,
@@ -175,7 +179,11 @@ export function subscribeToWing(
   onError?: (e: unknown) => void
 ): Unsubscribe {
   return onSnapshot(doc(db, "wings", wingId), (snap) => {
-    if (snap.exists()) cb(normalizeWing(snap.data() as Record<string, unknown>, snap.id));
+    if (!snap.exists()) return;
+    const w = normalizeWing(snap.data() as Record<string, unknown>, snap.id);
+    // Sharing V2: names/photos of other members follow their consent. Never deliver the raw list first.
+    if (sharingV2()) maskWingMembers(w, auth.currentUser?.uid).then(cb, () => onError?.(new Error("mask failed")));
+    else cb(w);
   }, listenerError("wing", onError));
 }
 
@@ -225,6 +233,7 @@ export async function deleteMeal(wingId: string, mealId: string): Promise<void> 
 }
 
 export async function getWingMeals(wingId: string, limitN = 20): Promise<Meal[]> {
+  if (sharingV2()) return (await projMeals(wingId, limitN)).slice(0, limitN);
   const q = query(
     collection(db, "wings", wingId, "meals"),
     orderBy("createdAt", "desc"),
@@ -239,6 +248,16 @@ export function subscribeToMeals(
   cb: (meals: Meal[]) => void,
   onError?: (e: unknown) => void
 ): Unsubscribe {
+  if (sharingV2()) {
+    // Consent is applied server-side, so there is no live listener: poll, and refresh when the app returns to the foreground.
+    let stopped = false;
+    const load = () => projMeals(wingId, 200).then((m) => { if (!stopped) cb(m); }, (e) => { if (!stopped) listenerError("meals", onError)(e); });
+    const onVis = () => { if (typeof document !== "undefined" && document.visibilityState === "visible") load(); };
+    load();
+    const timer = setInterval(onVis, 20_000);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
+    return () => { stopped = true; clearInterval(timer); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis); };
+  }
   const q = query(
     collection(db, "wings", wingId, "meals"),
     orderBy("createdAt", "desc"),
@@ -333,6 +352,7 @@ export async function getWingCheckins(
   wingId: string,
   date: string
 ): Promise<DailyCheckin[]> {
+  if (sharingV2()) return projCheckins(wingId, date);
   const q = query(
     collection(db, "wings", wingId, "checkins"),
     where("date", "==", date)
@@ -348,6 +368,10 @@ export async function getMonthCheckins(
   wingId: string,
   yearMonth: string
 ): Promise<DailyCheckin[]> {
+  if (sharingV2()) {
+    const [y, m] = yearMonth.split("-").map(Number);
+    return projCheckins(wingId, `${yearMonth}-01`, `${yearMonth}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`);
+  }
   const q = query(
     collection(db, "wings", wingId, "checkins"),
     where("date", ">=", `${yearMonth}-01`),
@@ -497,6 +521,7 @@ export async function createWingPost(
 }
 
 export async function getWingPosts(wingId: string, max: number = 50): Promise<WingPost[]> {
+  if (sharingV2()) return projPosts(wingId, Math.min(max, 100));
   const snap = await getDocs(
     query(collection(db, "wings", wingId, "posts"), orderBy("createdAt", "desc"), limit(max)),
   );
@@ -562,6 +587,10 @@ export async function getUserTodayMeals(
   userId: string,
   date: string
 ): Promise<Meal[]> {
+  if (sharingV2()) {
+    return (await projMeals(wingId, 200)).filter((m) => m.userId === userId && (m.mealDate ? m.mealDate === date : dayStr(m.createdAt.toDate()) === date))
+      .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis());
+  }
   const q = query(
     collection(db, "wings", wingId, "meals"),
     where("userId", "==", userId)
@@ -590,6 +619,7 @@ export async function getWingSteps(
   wingId: string,
   date: string
 ): Promise<StepsEntry[]> {
+  if (sharingV2()) return projSteps(wingId, date);
   const q = query(
     collection(db, "wings", wingId, "steps"),
     where("date", "==", date)
@@ -691,6 +721,10 @@ export async function getUserCheckinDates(
   userId: string,
   days = 60
 ): Promise<string[]> {
+  if (sharingV2()) {
+    const list = await projCheckins(wingId, daysAgo(Math.min(days, 62) - 1), daysAgo(0));
+    return list.filter((c) => c.userId === userId).map((c) => c.date).sort().reverse().slice(0, days);
+  }
   const q = query(
     collection(db, "wings", wingId, "checkins"),
     where("userId", "==", userId),
@@ -734,6 +768,7 @@ export async function getWingCheckinsRange(
   startDate: string,
   endDate: string
 ): Promise<DailyCheckin[]> {
+  if (sharingV2()) return projCheckins(wingId, startDate, endDate);
   const q = query(
     collection(db, "wings", wingId, "checkins"),
     where("date", ">=", startDate),
@@ -748,6 +783,7 @@ export async function getWingStepsRange(
   startDate: string,
   endDate: string
 ): Promise<StepsEntry[]> {
+  if (sharingV2()) return projSteps(wingId, startDate, endDate);
   const q = query(
     collection(db, "wings", wingId, "steps"),
     where("date", ">=", startDate),
@@ -990,6 +1026,16 @@ export async function getGroupEnergy(wingId: string, memberCount: number): Promi
   const todayStr = new Date().toISOString().split("T")[0];
   const since24h = Date.now() - 86_400_000;
 
+  if (sharingV2()) {
+    // Only what members share is visible, so counts reflect shared activity (own always included).
+    const days = Array.from({ length: 60 }, (_, i) => daysAgo(i));
+    const [today, meals, range] = await Promise.all([projCheckins(wingId, todayStr), projMeals(wingId, 200), projCheckins(wingId, days[59], days[0])]);
+    const have = new Set(range.map((c) => c.date));
+    let streak = 0;
+    for (const d of days) { if (!have.has(d)) break; streak++; }
+    const recent = today.flatMap((c) => c.encouragements ?? []).filter((e) => (e.createdAt as number) >= since24h).length;
+    return { checkinsToday: today.length, mealsTodayCount: meals.filter((m) => m.mealDate === todayStr).length, streakDays: streak, newActivity: recent };
+  }
   const [checkinsSnap, mealsSnap] = await Promise.all([
     getDocs(query(collection(db, "wings", wingId, "checkins"), where("date", "==", todayStr))),
     getDocs(query(collection(db, "wings", wingId, "meals"), where("mealDate", "==", todayStr))),
@@ -1031,6 +1077,7 @@ export async function getMemberRecentMeals(wingId: string, userId: string, limit
   // actual most-recent meals if this user had logged more than 50 total
   // (found via QA, 2026-09). Already covered by the existing
   // userId+createdAt composite index in firestore.indexes.json.
+  if (sharingV2()) return (await projMeals(wingId, 200)).filter((m) => m.userId === userId).slice(0, limitN);
   const snap = await getDocs(
     query(
       collection(db, "wings", wingId, "meals"),
