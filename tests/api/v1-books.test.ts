@@ -95,7 +95,7 @@ describe("book items", () => {
 });
 
 describe("book cover upload", () => {
-  it("is admin only, books only, jpeg/png/webp with a real signature, max 2 MB", async () => {
+  it("is admin only, books only, jpeg/png/webp with a real signature, max 4 MB", async () => {
     const { j } = await create(book());
     const { POST } = await adminCover();
     as("alice"); expect((await POST(img("image/jpeg", jpg()), ctx(j.id))).status).toBe(403);
@@ -103,7 +103,7 @@ describe("book cover upload", () => {
     as("admin1");
     expect((await POST(img("image/jpeg", png()), ctx(j.id))).status).toBe(415);
     expect((await POST(img("image/svg+xml", jpg()), ctx(j.id))).status).toBe(415);
-    expect((await POST(img("image/jpeg", new Uint8Array(2 * 1024 * 1024 + 1)), ctx(j.id))).status).toBe(413);
+    expect((await POST(img("image/jpeg", new Uint8Array(4 * 1024 * 1024 + 1)), ctx(j.id))).status).toBe(413);
     expect((await POST(img("image/jpeg", jpg()), ctx("nope"))).status).toBe(404);
     const art = await create({ title: "מאמר", kind: "מאמר" });
     expect((await POST(img("image/jpeg", jpg()), ctx(art.j.id))).status).toBe(400);

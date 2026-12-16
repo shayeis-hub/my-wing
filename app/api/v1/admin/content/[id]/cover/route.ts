@@ -18,7 +18,7 @@ async function syncPublished(id: string, cover: unknown) {
   if ((await pref.get()).exists) await pref.update({ cover });
 }
 
-/** POST raw image bytes (image/jpeg|png|webp, max 2 MB) as the cover of a BOOK item. Admin only; a URL is never accepted or fetched. */
+/** POST raw image bytes (image/jpeg|png|webp, max 4 MB) as the cover of a BOOK item. Admin only; a URL is never accepted or fetched. */
 export async function POST(req: Request, ctx: Ctx) {
   return withAdmin(req, async (uid, requestId) => {
     const { id } = await ctx.params;
