@@ -1,7 +1,7 @@
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
 import { fail, json, preflight } from "@/lib/server/v1/http";
-import { itemRef, parseContent, validId, withAdmin, nowIso } from "@/lib/server/v1/content";
+import { adminView, itemRef, parseContent, validId, withAdmin, nowIso } from "@/lib/server/v1/content";
 
 export const dynamic = "force-dynamic";
 export const OPTIONS = (req: Request) => preflight(req);
@@ -13,7 +13,7 @@ export async function GET(req: Request, ctx: Ctx) {
     if (!validId(id)) return fail(req, 404, "not_found", "Not found", requestId);
     const s = await itemRef(id).get();
     if (!s.exists) return fail(req, 404, "not_found", "Not found", requestId);
-    return json(req, 200, { id, ...(s.data() as object), requestId }, requestId);
+    return json(req, 200, { ...(await adminView(id, s.data() as object)), requestId }, requestId);
   });
 }
 
@@ -35,12 +35,13 @@ export async function PUT(req: Request, ctx: Ctx) {
       if (!s.exists) return { notFound: true } as const;
       const cur = s.data() as any;
       if (cur.revision !== body.revision) return { conflict: cur.revision } as const;
-      const next = { ...cur, ...p.v, revision: cur.revision + 1, updatedAt: nowIso(), pendingChanges: cur.status === "פורסם" };
+      const next: any = { ...cur, ...p.v, revision: cur.revision + 1, updatedAt: nowIso(), pendingChanges: cur.status === "פורסם" };
+      if (!p.v.book) delete next.book;
       tx.set(ref, next);
       return { next } as const;
     });
     if ("notFound" in out) return fail(req, 404, "not_found", "Not found", requestId);
     if ("conflict" in out) return fail(req, 409, "revision_conflict", `Current revision is ${out.conflict}`, requestId);
-    return json(req, 200, { id, ...out.next, requestId }, requestId);
+    return json(req, 200, { ...(await adminView(id, out.next)), requestId }, requestId);
   });
 }
