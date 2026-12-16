@@ -1,6 +1,6 @@
 /** Profile-photo contract: raw bytes only (never a URL, so there is no server-side fetch and no SSRF surface). */
 export const PHOTO_MAX_BYTES = 1024 * 1024;
-export const COVER_MAX_BYTES = 2 * 1024 * 1024;
+export const COVER_MAX_BYTES = 4 * 1024 * 1024;
 export const PHOTO_MIN_BYTES = 100;
 const TYPES: Record<string, { ext: string; magic: (b: Uint8Array) => boolean }> = {
   "image/jpeg": { ext: "jpg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
