@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "crypto";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAccess, nowIso } from "@/lib/server/v1/content";
-import { AI_TIMEOUT_MS, getCoachingAi, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
+import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
+import { chooseCoachingAi } from "@/lib/server/ai/providers";
 import { aiLimits, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
 
@@ -90,7 +91,7 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
 
 export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded"; aiDegraded?: Exclude<Degraded, null> };
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
-export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = getCoachingAi(), timeoutMs = AI_TIMEOUT_MS): Promise<SendResult> {
+export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS): Promise<SendResult> {
   getAdminApp();
   const db = admin.firestore();
   const id = clientId ? cid(uid, clientId) : "m_" + randomUUID().replace(/-/g, "");
