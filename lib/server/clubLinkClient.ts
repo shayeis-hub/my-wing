@@ -12,12 +12,12 @@ export const linkEnabled = () => process.env.CLUB_LINK_ENABLED === "1";
 /** https only; plain http is accepted solely for a local address outside production (local end-to-end tests). */
 export const allowedBase = (base: string): boolean => /^https:\/\//.test(base) || (process.env.VERCEL_ENV !== "production" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(base));
 
-async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, body: unknown): Promise<{ ok: boolean; status: number; json: any } | null> {
+async function post(baseEnv: "CLUB_API_URL" | "WINGPACT_API_URL", path: string, body: unknown, timeoutMs = TIMEOUT_MS): Promise<{ ok: boolean; status: number; json: any } | null> {
   const base = process.env[baseEnv], secret = linkSecret();
   if (!base || !secret || !allowedBase(base)) return null;
   try {
     const r = await fetch(base.replace(/\/+$/, "") + path, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-club-link-secret": secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
+      method: "POST", headers: { "Content-Type": "application/json", "x-club-link-secret": secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs), cache: "no-store",
     });
     return { ok: r.ok, status: r.status, json: await r.json().catch(() => ({})) };
   } catch {
@@ -36,3 +36,6 @@ export const clubEmbedEnabled = () => process.env.CLUB_EMBED_ENABLED === "1"; //
 export const wingpactEmbedToken = (appUid: string) => post("WINGPACT_API_URL", "/api/internal/club/embed-token", { appUid });
 /** Reads (no `value`) or sets the member's aiProcessing consent, which is stored with the app data. */
 export const wingpactAiConsent = (appUid: string, value?: boolean) => post("WINGPACT_API_URL", "/api/internal/club/ai-consent", value === undefined ? { appUid } : { appUid, value });
+/** The member's short activity summary for the coaching assistant. Short timeout and no retry: the assistant answers without it when this is slow. */
+export const COACH_CONTEXT_TIMEOUT_MS = 2500;
+export const wingpactCoachContext = (appUid: string) => post("WINGPACT_API_URL", "/api/internal/club/coach-context", { appUid }, COACH_CONTEXT_TIMEOUT_MS);

@@ -10,6 +10,8 @@ vi.mock("@/lib/server/limits", () => ({
   reserveUsage: async (_u: string, _d: string, _f: string, n: number, lim: number) => { if (st.used + n > lim || st.used + n > st.quota) return false; st.used += n; return true; },
   makeRefund: () => async () => { st.used = Math.max(0, st.used - 1); return true; },
 }));
+const ctxSt: { reply: { ok: boolean; status: number; json: any } | null; calls: string[] } = { reply: null, calls: [] };
+vi.mock("@/lib/server/clubLinkClient", () => ({ wingpactCoachContext: async (appUid: string) => { ctxSt.calls.push(appUid); return ctxSt.reply; } }));
 vi.mock("@/lib/server/v1/coachingAi", async (orig) => {
   const m: any = await orig();
   return { ...m, getCoachingAi: () => st.provider ?? new m.LocalCoachingAi() };
@@ -48,7 +50,7 @@ const texts = (v: any) => v.messages.map((m: any) => `${m.author}:${m.text}`);
 
 beforeEach(async () => {
   process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "wingpact-staging-9d2"; delete process.env.VERCEL_ENV;
-  st.fs = makeFs(); st.used = 0; st.quota = 30; st.rate = true; st.provider = null; st.calls = [];
+  st.fs = makeFs(); st.used = 0; st.quota = 30; st.rate = true; st.provider = null; st.calls = []; ctxSt.reply = null; ctxSt.calls = [];
   for (const [u, role] of [["admin1", "admin"], ["admin2", "admin"], ["alice", undefined], ["bob", undefined], ["cara", undefined]] as const) st.fs.data.set(`users/${u}`, role ? { role, displayName: u } : { displayName: u });
   await member("alice"); await member("bob");
   content("c-sleep", { title: "שינה טובה בערב", topic: "שינה", summary: "שגרת ערב שקטה לשינה טובה" });
@@ -301,6 +303,44 @@ describe("provider boundary", () => {
     await new LocalCoachingAi().reply({ text: "שינה", history: [], sources: [{ id: "a", title: "שינה", kind: "מאמר", topic: "שינה", summary: "x" }] });
     expect(f).not.toHaveBeenCalled();
     f.mockRestore();
+  });
+});
+
+const CTX = { consent: true, context: { windowDays: 14, from: "2026-12-04", to: "2026-12-17", loggedDays: 9, meals: null, mood: { entries: 5, average: 4, trend: "up" }, steps: null, workouts: null } };
+const paid = (usedPersonal: boolean) => { st.provider = { name: "paid", reply: async (i: any) => { st.calls.push(i.personal ?? null); return { text: "תשובה", sourceIds: ["c-sleep"], ...(usedPersonal ? { usedPersonal: true } : {}) }; } }; };
+const lastAi = (v: any) => v.messages.filter((m: any) => m.author === "ai").at(-1);
+const connect = (appUid: string | null = "appuid1") => st.fs.data.set("clubWingSeats/alice", appUid ? { status: "מחובר", appUid } : { status: "שמור" });
+
+describe("personal context in the assistant flow", () => {
+  it("gives a connected, consenting member's summary to a hosted provider and marks the answer as personalized only when the model used it", async () => {
+    connect(); ctxSt.reply = { ok: true, status: 200, json: CTX }; paid(true);
+    const r = await say("alice", "שינה");
+    expect(ctxSt.calls).toEqual(["appuid1"]);
+    expect(st.calls[0]).toMatchObject({ loggedDays: 9, mood: { average: 4, trend: "up" } });
+    expect(lastAi(r.j)).toMatchObject({ contextUsed: true });
+    paid(false);
+    const r2 = await say("alice", "שינה שוב");
+    expect(r2.j.messages.filter((m: any) => m.author === "ai")).toHaveLength(2);
+    expect(r2.j.messages.filter((m: any) => m.contextUsed)).toHaveLength(1);
+  });
+  it("answers without it when there is no connected app account, no consent, a failure, or a slow or odd reply", async () => {
+    paid(true);
+    connect(null);
+    await say("alice", "שינה");
+    expect(ctxSt.calls).toEqual([]);
+    connect();
+    for (const reply of [{ ok: true, status: 200, json: { consent: false, reason: "no_consent" } }, { ok: false, status: 503, json: {} }, null, { ok: true, status: 200, json: { consent: true, context: { loggedDays: "x" } } }]) {
+      ctxSt.reply = reply;
+      const r = await say("alice", "שינה " + Math.random());
+      expect(lastAi(r.j)).toMatchObject({ text: "תשובה" });
+      expect(lastAi(r.j).contextUsed).toBeUndefined();
+    }
+    expect(st.calls.every((c: unknown) => c === null)).toBe(true);
+  });
+  it("never asks the app for the summary when the answer comes from the local provider", async () => {
+    connect(); ctxSt.reply = { ok: true, status: 200, json: CTX };
+    await say("alice", "שינה");
+    expect(ctxSt.calls).toEqual([]);
   });
 });
 
