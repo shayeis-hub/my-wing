@@ -136,6 +136,12 @@ export async function purgeUserData(uid: string): Promise<void> {
     db,
     dailyUsageSnap.docs.map((d) => (batch: FirebaseFirestore.WriteBatch) => batch.delete(d.ref))
   );
+
+  const aiMonthlySnap = await db.collection("users").doc(uid).collection("aiMonthly").get();
+  await commitInChunks(
+    db,
+    aiMonthlySnap.docs.map((d) => (batch: FirebaseFirestore.WriteBatch) => batch.delete(d.ref))
+  );
 }
 
 

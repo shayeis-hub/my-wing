@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "crypto";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAccess, nowIso } from "@/lib/server/v1/content";
-import { AI_TIMEOUT_MS, getCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
+import { AI_TIMEOUT_MS, getCoachingAi, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
+import { aiLimits, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
 
 /**
@@ -18,7 +19,6 @@ import { notifyCoachReply } from "@/lib/server/v1/inbox";
 export type Mode = "ai" | "waiting" | "human";
 export const TEXT_MAX = 1000;
 export const HISTORY_LIMIT = 100;
-export const AI_DAILY_LIMIT = 30;
 const dayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
 
 export const threadRef = (uid: string) => { getAdminApp(); return admin.firestore().doc(`users/${uid}/coachingThread/main`); };
@@ -88,7 +88,7 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
   return out;
 }
 
-export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" };
+export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded"; aiDegraded?: Exclude<Degraded, null> };
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
 export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = getCoachingAi(), timeoutMs = AI_TIMEOUT_MS): Promise<SendResult> {
   getAdminApp();
@@ -117,16 +117,27 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
       writeMsg(tx, uid, t, key, { author: "system", text: body }, nowIso());
     });
   };
-  if (!(await reserveUsage(uid, date, "clubCoachAi", 1, AI_DAILY_LIMIT))) {
+  const limits = aiLimits();
+  const month = monthKey();
+  if (!(await reserveMonthly(uid, month, limits.month))) {
+    await systemNote("q_" + id, "הגעתם למכסת ההודעות לעוזר לחודש. אפשר לבקש מענה מהצוות, והוא אינו מוגבל.");
+    return { replay: false, aiDelivered: false, aiSkipped: "quota" };
+  }
+  if (!(await reserveUsage(uid, date, "clubCoachAi", 1, limits.day))) {
+    await releaseMonthly(uid, month);
     await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
   }
-  const refund = makeRefund(uid, date, "clubCoachAi", 1);
+  const refundDay = makeRefund(uid, date, "clubCoachAi", 1);
+  const refund = async () => { if (await refundDay()) await releaseMonthly(uid, month); };
   let out;
+  let degraded: Degraded = null;
   try {
+    const picked = await pickProvider(provider, new LocalCoachingAi());
+    degraded = picked.degraded;
     const [sources, hist] = await Promise.all([sourcesFor(uid, adminFlag), listMessages(uid)]);
     const history = hist.filter((m) => m.author === "member" || m.author === "ai").slice(-10).map((m) => ({ role: m.author === "ai" ? ("assistant" as const) : ("member" as const), text: m.text }));
-    out = await withTimeout(provider.reply({ text, history, sources }), timeoutMs);
+    out = await withTimeout(picked.provider.reply({ text, history, sources }), timeoutMs);
   } catch {
     await refund();
     await systemNote("e_" + id, "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.");
@@ -145,7 +156,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     return true;
   });
   if (!delivered) await refund();
-  return { replay: false, aiDelivered: delivered, ...(delivered ? {} : { aiSkipped: "superseded" as const }) };
+  return { replay: false, aiDelivered: delivered, ...(delivered ? {} : { aiSkipped: "superseded" as const }), ...(degraded ? { aiDegraded: degraded } : {}) };
 }
 
 export type Transition = "request_human" | "cancel_human" | "takeover" | "release";

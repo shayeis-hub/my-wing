@@ -336,3 +336,31 @@ describe("approved interface copy", () => {
     expect(texts((await getMe("alice")).j).join("|")).toContain("system:השיחה הועברה לטיפול דנה מהצוות.");
   });
 });
+
+describe("gateway limits in the coaching flow", () => {
+  it("explains an used-up monthly quota in the thread and does not consume the daily one", async () => {
+    st.fs.data.set("users/alice/aiMonthly/" + new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(new Date()), { clubCoachAi: 300 });
+    const r = await say("alice", "שינה");
+    expect(r.j.result).toMatchObject({ aiDelivered: false, aiSkipped: "quota" });
+    expect(texts(r.j)[1]).toContain("לחודש");
+    expect(st.used).toBe(0);
+  });
+
+  it("a failed provider call gives the monthly message back too", async () => {
+    st.provider = { name: "boom", reply: async () => { throw new Error("down"); } };
+    await say("alice", "שינה");
+    const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit" }).format(new Date());
+    expect(st.fs.data.get(`users/alice/aiMonthly/${month}`)?.clubCoachAi).toBe(0);
+  });
+
+  it("the kill switch makes a paid provider answer through the local one and reports it", async () => {
+    process.env.AI_KILL_SWITCH = "1";
+    try {
+      st.provider = { name: "paid", reply: async () => { st.calls.push("paid"); return { text: "paid reply", sourceIds: [] }; } };
+      const r = await say("alice", "שינה");
+      expect(r.j.result).toMatchObject({ aiDelivered: true, aiDegraded: "killed" });
+      expect(st.calls).toEqual([]);
+      expect(texts(r.j).join("\n")).not.toContain("paid reply");
+    } finally { delete process.env.AI_KILL_SWITCH; }
+  });
+});
