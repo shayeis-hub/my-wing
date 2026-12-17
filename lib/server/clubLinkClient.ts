@@ -34,3 +34,5 @@ export const wingpactConfigured = () => !!(process.env.WINGPACT_API_URL && linkS
 /** Embed pilot: the club API asks Wingpact for a one-time sign-in token for a connected member (server-to-server). */
 export const clubEmbedEnabled = () => process.env.CLUB_EMBED_ENABLED === "1"; // the club API deployment has no CLUB_LINK_ENABLED, so this flag stands alone (the shared secret is still required)
 export const wingpactEmbedToken = (appUid: string) => post("WINGPACT_API_URL", "/api/internal/club/embed-token", { appUid });
+/** Reads (no `value`) or sets the member's aiProcessing consent, which is stored with the app data. */
+export const wingpactAiConsent = (appUid: string, value?: boolean) => post("WINGPACT_API_URL", "/api/internal/club/ai-consent", value === undefined ? { appUid } : { appUid, value });
