@@ -1,0 +1,56 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { LOW_EFFORT } from "@/lib/ai/model";
+import { textOf } from "@/lib/ai/responseText";
+import { recordSpend } from "@/lib/server/ai/gateway";
+import { buildCoachingUserContent, COACHING_SYSTEM_PROMPT } from "@/lib/server/ai/coachingPrompt";
+import { LocalCoachingAi, MEDICAL, pickSources, type CoachingAiInput, type CoachingAiOutput, type CoachingAiProvider } from "@/lib/server/v1/coachingAi";
+
+const MODEL = "claude-haiku-5-5";
+const MAX_TOKENS = 1024;
+const CALL_TIMEOUT_MS = 6000;
+const MAX_SOURCES = 6;
+const MAX_REPLY_CHARS = 1200;
+const PRICE_PER_MTOK = { input: 0.1, output: 0.5 };
+
+type Client = Pick<Anthropic, "messages">;
+
+const costUsd = (u: { input_tokens: number; output_tokens: number }) => (u.input_tokens * PRICE_PER_MTOK.input + u.output_tokens * PRICE_PER_MTOK.output) / 1_000_000;
+
+/** Answers from published club content with a hosted model. Medical questions and questions with no matching source never reach the model. */
+export class HaikuCoachingAi implements CoachingAiProvider {
+  readonly name = "haiku";
+
+  constructor(
+    private readonly client: Client,
+    private readonly local: CoachingAiProvider = new LocalCoachingAi(),
+    private readonly record: (usd: number) => Promise<void> = (usd) => recordSpend(usd),
+  ) {}
+
+  async reply(input: CoachingAiInput): Promise<CoachingAiOutput> {
+    if (MEDICAL.test(input.text)) return this.local.reply(input);
+    const picks = pickSources(input.text, input.sources, MAX_SOURCES);
+    if (!picks.length) return this.local.reply(input);
+
+    const response = await this.client.messages.create(
+      {
+        model: MODEL,
+        max_tokens: MAX_TOKENS,
+        ...LOW_EFFORT,
+        system: COACHING_SYSTEM_PROMPT,
+        messages: [{ role: "user", content: buildCoachingUserContent(input, picks) }],
+      },
+      { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },
+    );
+    await this.record(costUsd(response.usage)).catch(() => undefined);
+    if (response.stop_reason !== "end_turn") throw new Error(`ai_stop_${response.stop_reason}`);
+
+    const match = textOf(response.content).match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("ai_invalid_json");
+    const parsed = JSON.parse(match[0]) as { text?: unknown; sourceIds?: unknown };
+    const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
+    if (!text || text.length > MAX_REPLY_CHARS) throw new Error("ai_invalid_text");
+    const allowed = new Set(picks.map((p) => p.id));
+    const ids = Array.isArray(parsed.sourceIds) ? parsed.sourceIds.filter((x): x is string => typeof x === "string" && allowed.has(x)) : [];
+    return { text, sourceIds: [...new Set(ids)] };
+  }
+}

@@ -9,7 +9,7 @@ export interface CoachingAiProvider { readonly name: string; reply(input: Coachi
 
 const STOP = new Set(["את", "של", "על", "עם", "אני", "לי", "מה", "איך", "אם", "זה", "לא", "גם", "או", "כל", "יש", "אפשר", "רוצה", "קשה", "the", "and", "for", "how", "what"]);
 export const tokens = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((w) => !STOP.has(w));
-const MEDICAL = /כאב|תרופה|תרופות|מחלה|סוכרת|הריון|הריוני|אבחון|חרדה|דיכאון|רופא/;
+export const MEDICAL = /כאב|תרופה|תרופות|מחלה|סוכרת|הריון|הריוני|אבחון|חרדה|דיכאון|רופא/;
 
 /** Picks the best published sources by word overlap with the question (title, topic, summary only). */
 export function pickSources(text: string, sources: CoachingSource[], max = 3): CoachingSource[] {
