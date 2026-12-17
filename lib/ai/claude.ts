@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { MealAnalysis } from "@/types";
-import { textOf } from "@/lib/ai/responseText";
+import { jsonReply } from "@/lib/ai/jsonReply";
+import { AI_MAX_TOKENS, AI_MODEL, LOW_EFFORT } from "@/lib/ai/model";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -132,29 +133,25 @@ Reply ONLY with valid JSON in the following format, no extra text:
   "containsVegetables": false
 }`;
 
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "image",
-            source: { type: "base64", media_type: mediaType, data: base64Image },
-          },
-          { type: "text", text: promptText },
-        ],
-      },
-    ],
-  });
-
-  const text = textOf(response.content);
-
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("Claude did not return valid JSON");
-
-  return JSON.parse(jsonMatch[0]) as MealAnalysis;
+  return jsonReply<MealAnalysis>(() =>
+    client.messages.create({
+      model: AI_MODEL,
+      max_tokens: AI_MAX_TOKENS,
+      ...LOW_EFFORT,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", media_type: mediaType, data: base64Image },
+            },
+            { type: "text", text: promptText },
+          ],
+        },
+      ],
+    })
+  );
 }
 
 export async function analyzeMealImages(
@@ -193,25 +190,23 @@ Reply ONLY with valid JSON:
   "containsVegetables": false
 }`;
 
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
-    messages: [{
-      role: "user",
-      content: [
-        ...images.map((img) => ({
-          type: "image" as const,
-          source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 },
-        })),
-        { type: "text" as const, text: promptText },
-      ],
-    }],
-  });
-
-  const text = textOf(response.content);
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("Claude did not return valid JSON");
-  return JSON.parse(jsonMatch[0]) as MealAnalysis;
+  return jsonReply<MealAnalysis>(() =>
+    client.messages.create({
+      model: AI_MODEL,
+      max_tokens: AI_MAX_TOKENS,
+      ...LOW_EFFORT,
+      messages: [{
+        role: "user",
+        content: [
+          ...images.map((img) => ({
+            type: "image" as const,
+            source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 },
+          })),
+          { type: "text" as const, text: promptText },
+        ],
+      }],
+    })
+  );
 }
 
 export async function analyzeMealText(description: string, lang: "he" | "en" = "he", habit?: MealHabitContext, menuText?: string): Promise<MealAnalysis> {
@@ -267,21 +262,19 @@ Reply ONLY with valid JSON in the following format, no extra text:
   "containsVegetables": false
 }`;
 
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
-    messages: [
-      {
-        role: "user",
-        content: promptContent,
-      },
-    ],
-  });
-
-  const text = textOf(response.content);
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("Claude did not return valid JSON");
-  return JSON.parse(jsonMatch[0]) as MealAnalysis;
+  return jsonReply<MealAnalysis>(() =>
+    client.messages.create({
+      model: AI_MODEL,
+      max_tokens: AI_MAX_TOKENS,
+      ...LOW_EFFORT,
+      messages: [
+        {
+          role: "user",
+          content: promptContent,
+        },
+      ],
+    })
+  );
 }
 
 export async function generatePersonalDaySummary(data: {
@@ -390,9 +383,10 @@ Give a personal summary, insights, and a tip for tomorrow.`;
   // Use tool_use to force a structured response. Avoids JSON parsing failures
   // when the model emits unescaped quotes inside Hebrew text (the previous
   // approach used `text.match(/\{[\s\S]*\}/)` + JSON.parse and broke on those).
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
+  const request = () => client.messages.create({
+    model: AI_MODEL,
+    max_tokens: AI_MAX_TOKENS,
+    ...LOW_EFFORT,
     tools: [
       {
         name: "submit_day_summary",
@@ -422,11 +416,12 @@ Give a personal summary, insights, and a tip for tomorrow.`;
         },
       },
     ],
-    tool_choice: { type: "tool", name: "submit_day_summary" },
-    messages: [{ role: "user", content: prompt }],
+    tool_choice: { type: "auto" },
+    messages: [{ role: "user", content: `${prompt}\n\nCall the submit_day_summary tool with your answer.` }],
   });
 
-  const toolUse = response.content.find((c) => c.type === "tool_use");
+  const findToolUse = async () => (await request()).content.find((c) => c.type === "tool_use");
+  const toolUse = (await findToolUse()) ?? (await findToolUse());
   if (!toolUse || toolUse.type !== "tool_use") {
     throw new Error("Claude did not call submit_day_summary tool");
   }
@@ -474,14 +469,13 @@ ${membersData
   }
 }`;
 
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-6",
-    max_tokens: 1024,
-    messages: [{ role: "user", content: prompt }],
-  });
-
-  const text = textOf(response.content, "{}");
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error("Claude did not return valid JSON");
-  return JSON.parse(jsonMatch[0]);
+  return jsonReply<{ summary: string; highlights: string[]; motivationMessages: Record<string, string> }>(() =>
+    client.messages.create({
+      model: AI_MODEL,
+      max_tokens: AI_MAX_TOKENS,
+      ...LOW_EFFORT,
+      messages: [{ role: "user", content: prompt }],
+    }),
+    "{}"
+  );
 }
