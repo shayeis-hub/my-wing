@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { MealAnalysis } from "@/types";
+import { textOf } from "@/lib/ai/responseText";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -148,8 +149,7 @@ Reply ONLY with valid JSON in the following format, no extra text:
     ],
   });
 
-  const text =
-    response.content[0].type === "text" ? response.content[0].text : "";
+  const text = textOf(response.content);
 
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("Claude did not return valid JSON");
@@ -208,7 +208,7 @@ Reply ONLY with valid JSON:
     }],
   });
 
-  const text = response.content[0].type === "text" ? response.content[0].text : "";
+  const text = textOf(response.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("Claude did not return valid JSON");
   return JSON.parse(jsonMatch[0]) as MealAnalysis;
@@ -278,8 +278,7 @@ Reply ONLY with valid JSON in the following format, no extra text:
     ],
   });
 
-  const text =
-    response.content[0].type === "text" ? response.content[0].text : "";
+  const text = textOf(response.content);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("Claude did not return valid JSON");
   return JSON.parse(jsonMatch[0]) as MealAnalysis;
@@ -481,8 +480,7 @@ ${membersData
     messages: [{ role: "user", content: prompt }],
   });
 
-  const text =
-    response.content[0].type === "text" ? response.content[0].text : "{}";
+  const text = textOf(response.content, "{}");
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) throw new Error("Claude did not return valid JSON");
   return JSON.parse(jsonMatch[0]);
