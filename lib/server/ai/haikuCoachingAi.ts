@@ -46,11 +46,11 @@ export class HaikuCoachingAi implements CoachingAiProvider {
 
     const match = textOf(response.content).match(/\{[\s\S]*\}/);
     if (!match) throw new Error("ai_invalid_json");
-    const parsed = JSON.parse(match[0]) as { text?: unknown; sourceIds?: unknown };
+    const parsed = JSON.parse(match[0]) as { text?: unknown; sourceIds?: unknown; usedPersonal?: unknown };
     const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
     if (!text || text.length > MAX_REPLY_CHARS) throw new Error("ai_invalid_text");
     const allowed = new Set(picks.map((p) => p.id));
     const ids = Array.isArray(parsed.sourceIds) ? parsed.sourceIds.filter((x): x is string => typeof x === "string" && allowed.has(x)) : [];
-    return { text, sourceIds: [...new Set(ids)] };
+    return { text, sourceIds: [...new Set(ids)], ...(input.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}) };
   }
 }

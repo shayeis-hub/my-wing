@@ -3,6 +3,7 @@ import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAccess, nowIso } from "@/lib/server/v1/content";
 import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
+import { loadPersonalContext } from "@/lib/server/ai/personalContext";
 import { chooseCoachingAi } from "@/lib/server/ai/providers";
 import { aiLimits, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
@@ -30,7 +31,7 @@ export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestor
 export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
-export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[] };
+export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean };
 
 export function parseText(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -40,7 +41,7 @@ export function parseText(v: unknown): string | null {
 export const cid = (uid: string, key: string) => "c_" + createHash("sha256").update(uid + ":" + key).digest("hex").slice(0, 24);
 export const validClientId = (k: unknown): k is string => typeof k === "string" && /^[\w-]{8,64}$/.test(k);
 
-const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}) });
+const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}) });
 const threadPub = (t: Thread) => ({ mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
 
 async function readThread(uid: string): Promise<Thread> {
@@ -58,9 +59,9 @@ export async function ownView(uid: string) {
 
 type Tx = FirebaseFirestore.Transaction;
 /** Writes one message and updates thread + staff mirror inside the caller's transaction. */
-function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[] }, at: string, mirrorExtra: Record<string, unknown> = {}) {
+function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[]; contextUsed?: boolean }, at: string, mirrorExtra: Record<string, unknown> = {}) {
   t.seq += 1; t.updatedAt = at;
-  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}) });
+  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}), ...(m.contextUsed ? { contextUsed: true } : {}) });
   tx.set(threadRef(uid), t);
   return t;
 }
@@ -132,13 +133,15 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   const refundDay = makeRefund(uid, date, "clubCoachAi", 1);
   const refund = async () => { if (await refundDay()) await releaseMonthly(uid, month); };
   let out;
+  let gotPersonal = false;
   let degraded: Degraded = null;
   try {
     const picked = await pickProvider(provider, new LocalCoachingAi());
     degraded = picked.degraded;
-    const [sources, hist] = await Promise.all([sourcesFor(uid, adminFlag), listMessages(uid)]);
+    const [sources, hist, personal] = await Promise.all([sourcesFor(uid, adminFlag), listMessages(uid), picked.provider.name === "local" ? null : loadPersonalContext(uid)]);
     const history = hist.filter((m) => m.author === "member" || m.author === "ai").slice(-10).map((m) => ({ role: m.author === "ai" ? ("assistant" as const) : ("member" as const), text: m.text }));
-    out = await withTimeout(picked.provider.reply({ text, history, sources }), timeoutMs);
+    gotPersonal = !!personal;
+    out = await withTimeout(picked.provider.reply({ text, history, sources, ...(personal ? { personal } : {}) }), timeoutMs);
   } catch {
     await refund();
     await systemNote("e_" + id, "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.");
@@ -152,7 +155,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (t.mode !== "ai" || t.epoch !== started.epoch) return false; // staff took over (or the member asked for a human) meanwhile
     const prev = await readMirror(tx, uid);
     const now = nowIso();
-    writeMsg(tx, uid, t, aid, { author: "ai", text: out.text, sourceIds: out.sourceIds }, now);
+    writeMsg(tx, uid, t, aid, { author: "ai", text: out.text, sourceIds: out.sourceIds, contextUsed: gotPersonal && out.usedPersonal === true }, now);
     writeMirror(tx, uid, t, prev, { lastMessageAt: now });
     return true;
   });
