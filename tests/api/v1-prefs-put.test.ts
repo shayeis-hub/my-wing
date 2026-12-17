@@ -71,3 +71,25 @@ describe("preferences via PUT (journey sharing step)", () => {
     expect((await getP("alice")).j.sharing.shareName).toBe(false);
   });
 });
+
+describe("aiProcessing consent", () => {
+  it("is off by default, is turned on and off explicitly, and each real change is logged", async () => {
+    expect((await getP("alice")).j.ai).toEqual({ aiProcessing: false });
+    const on = await putP("alice", { revision: 0, ai: { aiProcessing: true } });
+    expect(on.r.status).toBe(200);
+    expect(on.j.ai).toEqual({ aiProcessing: true });
+    expect(st.fs.data.get("users/alice/clubPrefs/main").ai.aiProcessing).toBe(true);
+    await putP("alice", { revision: 1, ai: { aiProcessing: true } });
+    const off = await putP("alice", { revision: 2, ai: { aiProcessing: false } });
+    expect(off.j.ai).toEqual({ aiProcessing: false });
+    const keys = [...st.fs.data.entries()].filter(([k]) => k.startsWith("users/alice/consents/")).map(([, v]) => `${v.key}=${v.value}`);
+    expect(keys).toEqual(["ai.aiProcessing=true", "ai.aiProcessing=false"]);
+  });
+  it("does not touch the sharing toggles, and rejects unknown or non-boolean ai keys", async () => {
+    await putP("alice", { revision: 0, sharing: { shareName: true } });
+    await putP("alice", { revision: 1, ai: { aiProcessing: true } });
+    expect((await getP("alice")).j.sharing).toMatchObject({ shareName: true });
+    expect((await putP("alice", { revision: 2, ai: { other: true } })).r.status).toBe(400);
+    expect((await putP("alice", { revision: 2, ai: { aiProcessing: "yes" } })).r.status).toBe(400);
+  });
+});
