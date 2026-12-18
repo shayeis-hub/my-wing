@@ -16,7 +16,7 @@ type Client = Pick<Anthropic, "messages">;
 
 const costUsd = (u: { input_tokens: number; output_tokens: number }) => (u.input_tokens * PRICE_PER_MTOK.input + u.output_tokens * PRICE_PER_MTOK.output) / 1_000_000;
 
-/** Answers from published club content with a hosted model. Medical questions and questions with no matching source never reach the model. */
+/** Answers from published club content with a hosted model. Medical questions never reach the model. With no word match the model still answers: a small library is passed whole, the member summary is not sent, and the prompt allows a warm or general reply. */
 export class HaikuCoachingAi implements CoachingAiProvider {
   readonly name = "haiku";
 
@@ -28,8 +28,9 @@ export class HaikuCoachingAi implements CoachingAiProvider {
 
   async reply(input: CoachingAiInput): Promise<CoachingAiOutput> {
     if (MEDICAL.test(input.text)) return this.local.reply(input);
-    const picks = pickSources(input.text, input.sources, MAX_SOURCES);
-    if (!picks.length) return this.local.reply(input);
+    const matched = pickSources(input.text, input.sources, MAX_SOURCES);
+    const picks = matched.length > 0 || input.sources.length > MAX_SOURCES ? matched : input.sources;
+    const sent = matched.length > 0 ? input : { ...input, personal: undefined };
 
     const response = await this.client.messages.create(
       {
@@ -37,7 +38,7 @@ export class HaikuCoachingAi implements CoachingAiProvider {
         max_tokens: MAX_TOKENS,
         ...LOW_EFFORT,
         system: COACHING_SYSTEM_PROMPT,
-        messages: [{ role: "user", content: buildCoachingUserContent(input, picks) }],
+        messages: [{ role: "user", content: buildCoachingUserContent(sent, picks) }],
       },
       { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },
     );
@@ -51,6 +52,6 @@ export class HaikuCoachingAi implements CoachingAiProvider {
     if (!text || text.length > MAX_REPLY_CHARS) throw new Error("ai_invalid_text");
     const allowed = new Set(picks.map((p) => p.id));
     const ids = Array.isArray(parsed.sourceIds) ? parsed.sourceIds.filter((x): x is string => typeof x === "string" && allowed.has(x)) : [];
-    return { text, sourceIds: [...new Set(ids)], ...(input.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}) };
+    return { text, sourceIds: [...new Set(ids)], ...(sent.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}) };
   }
 }
