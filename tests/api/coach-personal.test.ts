@@ -75,11 +75,13 @@ describe("HaikuCoachingAi with a summary", () => {
     expect((await new HaikuCoachingAi(noContext.client).reply(input("שינה"))).usedPersonal).toBeUndefined();
   });
   it("keeps the summary away from the model for medical questions and when no source matches", async () => {
-    const { create, client } = clientOf(reply("{}"));
+    const { create, client } = clientOf(reply('{"text":"שלום, אפשר לשאול על שינה או שגרה.","sourceIds":[],"usedPersonal":true}'));
     const ai = new HaikuCoachingAi(client);
     expect((await ai.reply(input("כאב בחזה ושינה", FULL.context))).usedPersonal).toBeUndefined();
-    expect((await ai.reply(input("מטבעות קריפטו", FULL.context))).usedPersonal).toBeUndefined();
     expect(create).not.toHaveBeenCalled();
+    const general = await ai.reply(input("מטבעות קריפטו", FULL.context));
+    expect(general.usedPersonal).toBeUndefined();
+    expect(create.mock.calls[0][0].messages[0].content).not.toContain("<member_data>");
   });
 });
 
