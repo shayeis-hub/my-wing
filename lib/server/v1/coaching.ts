@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "crypto";
+import { wantsHuman } from "@/lib/server/v1/coachingHandoff";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { canAccess, nowIso } from "@/lib/server/v1/content";
 import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
@@ -76,7 +77,10 @@ function writeMirror(tx: Tx, uid: string, t: Thread, prev: any, extra: Record<st
 async function displayName(uid: string): Promise<string | null> {
   const s = await admin.firestore().doc(`users/${uid}`).get();
   const n = s.exists ? (s.data() as { displayName?: unknown }).displayName : null;
-  return typeof n === "string" && n ? n.slice(0, 60) : null;
+  if (typeof n === "string" && n.trim()) return n.trim().slice(0, 60);
+  const u = await admin.auth().getUser(uid).catch(() => null);
+  const profile = u?.displayName?.trim() || u?.email?.split("@")[0]?.trim() || "";
+  return profile ? profile.slice(0, 60) : null;
 }
 
 async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSource[]> {
@@ -90,7 +94,7 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
   return out;
 }
 
-export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded"; aiDegraded?: Exclude<Degraded, null> };
+export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; aiDegraded?: Exclude<Degraded, null> };
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
 export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS): Promise<SendResult> {
   getAdminApp();
@@ -110,6 +114,10 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   });
   if (started.replay) return { replay: true, aiDelivered: false };
   if (started.mode !== "ai") return { replay: false, aiDelivered: false, aiSkipped: "mode" };
+  if (wantsHuman(text)) {
+    await transition(uid, "request_human", null);
+    return { replay: false, aiDelivered: false, aiSkipped: "handoff" };
+  }
 
   const date = dayKey();
   const systemNote = async (key: string, body: string) => {
@@ -189,7 +197,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
       else changed = false;
     }
-    if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : {}); }
+    if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : action === "request_human" ? { awaitingStaff: true } : {}); }
     return { ok: true as const, thread: t, changed };
   });
 }

@@ -193,6 +193,31 @@ describe("request a human", () => {
     expect(l.j.items[0]).toMatchObject({ uid: "alice", mode: "waiting", awaitingStaff: true });
   });
 
+  it("moves the thread to waiting when the message itself asks for a person, without calling the AI", async () => {
+    const r = await say("alice", "רוצה לדבר עם נציג אנושי");
+    expect(r.j.result).toMatchObject({ aiDelivered: false, aiSkipped: "handoff" });
+    expect(r.j.messages.at(-1)).toMatchObject({ author: "system" });
+    expect(r.j.messages.filter((m: any) => m.author === "ai").length).toBe(0);
+    const l = await list("admin1");
+    expect(l.j.items[0]).toMatchObject({ uid: "alice", mode: "waiting", awaitingStaff: true });
+    const again = await say("alice", "תעבירו אותי לנציג");
+    expect(again.j.result).toMatchObject({ aiSkipped: "mode" });
+  });
+
+  it("shows staff the member's name from the sign-in profile when the users document has none", async () => {
+    st.fs.data.set("users/admin2", { role: "admin" });
+    await say("admin2", "שינה בערב");
+    const l = await list("admin1");
+    expect(l.j.items.find((i: any) => i.uid === "admin2")).toMatchObject({ displayName: "רון" });
+  });
+
+  it("does not hand off on a negated or ordinary message", async () => {
+    const r = await say("alice", "אני לא רוצה לדבר עם הצוות, רק לשאול על שינה");
+    expect(r.j.result.aiSkipped).not.toBe("handoff");
+    const l = await list("admin1");
+    expect(l.j.items[0]).toMatchObject({ uid: "alice", mode: "ai" });
+  });
+
   it("is idempotent, can be cancelled by the member, and the waiting list is oldest request first", async () => {
     const a = await handoff("alice", "request"), b = await handoff("alice", "request");
     expect(b.j.changed).toBe(false);
