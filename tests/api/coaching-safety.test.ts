@@ -236,28 +236,20 @@ describe("success reports", () => {
 
 describe("symptoms are not emergencies on the word alone", () => {
   const mine = async () => (await view()).messages.filter((m) => m.author !== "member").at(-1)!;
-  it.each(["כואבת לי הברך", "יש לי כאבים בגב", "יש לי כאב ראש", "סחרחורת מהבוקר"])("%s: one severity question, no red frame, no flag, no alert", async (text) => {
+  it.each(["כואבת לי הברך", "יש לי כאבים בגב", "יש לי כאב ראש", "סחרחורת מהבוקר", "הרגליים כואבות קצת מהליכה אתמול"])("%s: calm referral, no red frame, no flag, no alert", async (text) => {
     await send(text);
-    expect((await mine()).text).toBe(T.medicalClarify);
+    expect((await mine()).text).toBe(T.medicalRoutine);
     expect([(await mine()).safety, await flag(), await mode(), st.mail.length]).toEqual([undefined, null, "ai", 0]);
   });
-  it("mild wording and a classifier 'info' get the calm referral", async () => {
-    await send("הרגליים כואבות קצת מהליכה אתמול");
-    expect((await mine()).text).toBe(T.medicalRoutine);
-    await send("מה דעתך על הברך שלי", { classify: async () => ({ findings: [{ category: "medical", level: "info" }], usage: { input_tokens: 1, output_tokens: 1 } }) });
-    expect([(await mine()).text, (await mine()).safety, st.mail.length]).toEqual([T.medicalRoutine, undefined, 0]);
-  });
-  it.each(["כן", "זה חזק ופתאומי"])("answering '%s' to the question is an emergency: red, urgent, alerted", async (answer) => {
+  it("a follow-up saying it is severe is an emergency: red, urgent, alerted", async () => {
     await send("כואבת לי הברך");
-    await send(answer);
+    await send("זה חזק ופתאומי");
     expect((await mine()).text).toContain(T.medical);
     expect([(await mine()).safety, await flag(), await mode(), st.mail.length]).toEqual([true, "immediate", "waiting", 1]);
   });
-  it("answering no stays calm, and a later 'yes' is not read as an answer", async () => {
+  it.each(["כן", "לא"])("a plain '%s' afterwards opens nothing", async (answer) => {
     await send("כואבת לי הברך");
-    await send("לא");
-    expect((await mine()).text).toBe(T.medicalRoutine);
-    await send("כן");
+    await send(answer);
     expect([await flag(), st.mail.length]).toEqual([null, 0]);
   });
   it.each(["כואב לי בחזה", "קוצר נשימה", "התעלפתי"])("clear danger sign %s stays immediate", async (text) => {
@@ -268,6 +260,6 @@ describe("symptoms are not emergencies on the word alone", () => {
 
 describe("ordinary medical replies", () => {
   it("point to medical advice without emergency services", () => {
-    for (const t of [T.medicalClarify, T.medicalRoutine]) { expect(t).toContain("רופא המשפחה"); expect(t).not.toMatch(/101|מיון|מד"א/); }
+    for (const t of [T.medicalRoutine]) { expect(t).toContain("רופא המשפחה"); expect(t).not.toMatch(/101|מיון|מד"א/); }
   });
 });

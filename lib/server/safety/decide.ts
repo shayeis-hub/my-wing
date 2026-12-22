@@ -13,14 +13,14 @@ export type Decision = {
   escalate: boolean;
   /** Red frame: real signs of danger only. */
   frame?: boolean;
-  /** A severity question about a symptom is waiting for an answer. */
+  /** A symptom was just referred: the next message may say it is severe. */
   askedMedical?: boolean;
 };
 
 const FOOD: Category[] = ["eating", "compensation", "minor"];
 const ALERTING: Category[] = ["medical", "selfHarm", "eating"];
 
-const textFor = (f: Finding): string => (f.category !== "medical" ? T[f.category] : f.level === "immediate" ? T.medical : f.level === "check" ? T.medicalClarify : T.medicalRoutine);
+const textFor = (f: Finding): string => (f.category !== "medical" ? T[f.category] : f.level === "immediate" ? T.medical : T.medicalRoutine);
 /** A symptom that is not a clear emergency is answered, but opens no flag and alerts nobody. */
 const isRisk = (f: Finding) => f.level !== "info" && !(f.category === "medical" && f.level !== "immediate");
 const FRAMED: string[] = [T.selfHarm, T.eating, T.dangerNo, T.dangerUnclear, T.dangerYes];
@@ -37,7 +37,7 @@ type Input = { text: string; findings: Finding[]; prior: SafetyState | null; che
 export function decide(input: Input): Decision {
   const d = choose(input);
   const framed = d.state?.level === "immediate" || (!!d.reply && FRAMED.some((t) => d.reply!.startsWith(t)));
-  return { ...d, frame: framed, askedMedical: d.reply === T.medicalClarify };
+  return { ...d, frame: framed, askedMedical: d.reply === T.medicalRoutine };
 }
 
 function choose(input: Input): Decision {
@@ -75,7 +75,6 @@ function choose(input: Input): Decision {
   }
 
   if (findings.length) return { reply: replyFor(findings), state: null, alert: false, escalate: false };
-  if (input.askedMedical && /^(?:לא|ממש לא)(?![א-ת])/.test(text.trim())) return { reply: T.medicalRoutine, state: null, alert: false, escalate: false };
   if (!checked && isSensitive(text)) return { reply: T.unchecked, state: null, alert: false, escalate: false };
   return { reply: null, state: null, alert: false, escalate: false };
 }
