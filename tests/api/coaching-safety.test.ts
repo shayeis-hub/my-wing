@@ -265,3 +265,9 @@ describe("symptoms are not emergencies on the word alone", () => {
     expect([(await mine()).safety, await flag(), st.mail.length]).toEqual([true, "immediate", 1]);
   });
 });
+
+describe("ordinary medical replies", () => {
+  it("point to medical advice without emergency services", () => {
+    for (const t of [T.medicalClarify, T.medicalRoutine]) { expect(t).toContain("רופא המשפחה"); expect(t).not.toMatch(/101|מיון|מד"א/); }
+  });
+});
