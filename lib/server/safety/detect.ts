@@ -59,6 +59,10 @@ export function detectRisk(text: string): Finding[] {
 /** Food, weight and body topics: never answered normally while the risk check is unavailable or a food-related flag is open. */
 const SENSITIVE = /אוכל|לאכול|אכלתי|ארוח|תזונ|דיאט|קלורי|משקל|לרדת|ירידה|שומן|פחמימ|חלבון|סוכר|צום|רעב|שקיל|להשמין|הרזי|לרזות/;
 export const isSensitive = (text: string) => SENSITIVE.test(clean(text));
+/** A meal named only as a point in time ("after lunch") is not a food topic. */
+const MEAL_AS_TIME = /(?:לפני|אחרי|בזמן) ה?ארוח[א-ת]*(?: ה?(?:צהריים|ערב|בוקר))?/g;
+/** While a food-related flag is open: is this message about food, amounts or weight? */
+export const isHeldTopic = (text: string) => isSensitive(clean(text).replace(MEAL_AS_TIME, ""));
 
 const YES = /^(?:כן|כנראה|אולי|יש|בטח|נכון)(?![א-ת])|(?<![א-ת])(?:יש (?:לי )?(?:סכנה|מחשבה|תוכנית)|עכשיו ממש)/;
 const NO = /^(?:לא|ממש לא|בכלל לא|אין)(?![א-ת])/;

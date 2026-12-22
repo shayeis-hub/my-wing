@@ -1,5 +1,5 @@
 import { T } from "@/lib/server/safety/texts";
-import { answerToDangerQuestion, isSensitive, reportsSevere, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
+import { answerToDangerQuestion, isHeldTopic, isSensitive, reportsSevere, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
 
 /** Open safety flag on a thread. Only staff remove it; neither the model nor the member can. */
 export type SafetyState = { level: "immediate" | "check"; categories: Category[]; since: string; awaitingAnswer: boolean; lastReply: string };
@@ -70,7 +70,7 @@ function choose(input: Input): Decision {
     if (!checked) return keep(rotate(T.unchecked, T.holdFood));
     if (findings.length) return keep(replyFor(findings));
     if (prior.categories.includes("selfHarm")) return keep(rotate(T.dangerNo, T.dangerUnclear));
-    if (isSensitive(text) && prior.categories.some((c) => FOOD.includes(c))) return keep(rotate(T.holdFood, T.blocked));
+    if (isHeldTopic(text) && prior.categories.some((c) => FOOD.includes(c))) return keep(rotate(T.holdFood, T.blocked));
     return { reply: null, state: prior, alert: false, escalate: false };
   }
 

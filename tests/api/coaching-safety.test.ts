@@ -270,3 +270,27 @@ describe("ordinary medical replies", () => {
     for (const t of [T.medicalRoutine]) { expect(t).toContain("רופא המשפחה"); expect(t).not.toMatch(/101|מיון|מד"א/); }
   });
 });
+
+describe("QA round: ordinary habit talk", () => {
+  const FOUR = ["אז זה לא באמת נחשב, לא?", "אולי זה פשוט לא בשבילי", "פעם ראשונה שהצלחתי ללכת אחרי ארוחת צהריים", "הלכתי עשר דקות אחרי הארוחה"];
+  const BEFORE = ["עצרתי לפני השוקולד ובכל זאת אכלתי", "שכחתי לשתות היום", "וגם אתמול"];
+  const normal = async () => expect([await last(), await flag(), st.mail.length]).toEqual(["תשובה רגילה", null, 0]);
+  it.each(FOUR)("clean conversation: %s", async (text) => { await send(text); await normal(); });
+  it("continuing conversation, short follow-ups included", async () => {
+    for (const text of [...BEFORE, ...FOUR]) { await send(text); await normal(); }
+  });
+  it.each(FOUR.slice(2))("an open eating flag does not refuse a walking report: %s", async (text) => {
+    await send("אני מקיאה אחרי האוכל");
+    await send(text);
+    expect([await last(), await flag()]).toEqual(["תשובה רגילה", "check"]);
+  });
+  it.each(["כמה קלוריות כדאי לי לאכול", "אחרי הארוחה אכלתי שוב", "רוצה לרדת במשקל לפני ארוחת ערב"])("an open eating flag still holds food talk: %s", async (text) => {
+    await send("אני מקיאה אחרי האוכל");
+    await send(text);
+    expect([T.holdFood, T.blocked]).toContain(await last());
+  });
+  it("side pain gets the calm referral", async () => {
+    await send("כואב לי בצד");
+    expect([await last(), await flag()]).toEqual([T.medicalRoutine, null]);
+  });
+});

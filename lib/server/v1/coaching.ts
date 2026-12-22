@@ -151,12 +151,12 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   const limits = aiLimits();
   const month = monthKey();
   if (!(await reserveMonthly(uid, month, limits.month))) {
-    await systemNote("q_" + id, "הגעתם למכסת ההודעות לעוזר לחודש. אפשר לבקש מענה מהצוות, והוא אינו מוגבל.");
+    await systemNote("q_" + id, "הגעתם למכסת ההודעות למלווה לחודש. אפשר לבקש מענה מהצוות, והוא אינו מוגבל.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
   }
   if (!(await reserveUsage(uid, date, "clubCoachAi", 1, limits.day))) {
     await releaseMonthly(uid, month);
-    await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.");
+    await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של המלווה האישי. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
   }
   const refundDay = makeRefund(uid, date, "clubCoachAi", 1);
@@ -251,13 +251,13 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; bump(); sys("הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן."); }
       else if (t.mode === "waiting" || t.mode === "human") changed = false;
     } else if (action === "cancel_human") {
-      if (t.mode === "waiting") { t.mode = "ai"; t.requestedAt = null; bump(); sys("הבקשה בוטלה. חזרה לעוזר התוכן."); }
+      if (t.mode === "waiting") { t.mode = "ai"; t.requestedAt = null; bump(); sys("הבקשה בוטלה. חזרה למלווה האישי."); }
       else if (t.mode === "ai") changed = false; else return { ok: false as const, code: "invalid_state" as const };
     } else if (action === "takeover") {
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
       else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(actor!.name ? `השיחה הועברה לטיפול ${actor!.name} מהצוות.` : "השיחה הועברה לטיפול הצוות."); }
     } else if (action === "release") {
-      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; if (t.safety) t.safetyClearedSeq = t.seq; t.safety = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
+      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; if (t.safety) t.safetyClearedSeq = t.seq; t.safety = null; bump(); sys("השיחה חזרה למלווה האישי."); }
       else changed = false;
     }
     if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : action === "request_human" ? { awaitingStaff: true } : {}); }
