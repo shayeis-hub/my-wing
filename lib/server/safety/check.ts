@@ -6,7 +6,7 @@ import { classifyRisk, type ClassifierResult } from "@/lib/server/safety/classif
 import { detectRisk, sortFindings, type Finding } from "@/lib/server/safety/detect";
 
 export type Classify = (text: string, earlier: string[]) => Promise<ClassifierResult>;
-export type RiskCheck = { findings: Finding[]; checked: boolean; layer: "code" | "context" | "both" | "none"; failure: string | null; costUsd: number };
+export type RiskCheck = { findings: Finding[]; /** The classifier alone saw an ordinary medical question: the assistant answers it and must refer. */ referral: boolean; checked: boolean; layer: "code" | "context" | "both" | "none"; failure: string | null; costUsd: number };
 
 export function defaultClassifier(env: Record<string, string | undefined> = process.env): Classify | null {
   const apiKey = env.COACHING_AI_API_KEY;
@@ -33,7 +33,9 @@ export async function checkRisk(text: string, earlier: string[], classify: Class
   // "No consent" and "no classifier" mean nothing leaves the server, so the local assistant may still answer.
   const checked = failure === null || failure === "no_consent" || failure === "no_classifier";
   const layer = code.length && context.length ? "both" : code.length ? "code" : context.length ? "context" : "none";
-  return { findings: sortFindings([...code, ...context]), checked, layer, failure, costUsd };
+  const soft = (f: Finding) => f.level === "info" && (f.category === "medical" || f.category === "medication");
+  const referral = context.some((f) => soft(f) && !code.some((c) => c.category === f.category));
+  return { findings: sortFindings([...code, ...context.filter((f) => !soft(f))]), referral, checked, layer, failure, costUsd };
 }
 
 /** Measurement only: no member id and no message text. */

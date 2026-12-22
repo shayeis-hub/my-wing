@@ -37,5 +37,5 @@ const sourceLine = (s: CoachingSource) => `<source id="${escape(s.id)}" kind="${
 export function buildCoachingUserContent(input: CoachingAiInput, picks: CoachingSource[]): string {
   const history = input.history.map((t) => `<turn role="${t.role}">${escape(t.text)}</turn>`).join("\n");
   const personal = input.personal ? `\n<member_data>\n${escape(describePersonalContext(input.personal))}\n</member_data>` : "";
-  return `<sources>\n${picks.map(sourceLine).join("\n")}\n</sources>\n<history>\n${history}\n</history>\n<member_question>\n${escape(input.text)}\n</member_question>${personal}`;
+  return `<sources>\n${picks.map(sourceLine).join("\n")}\n</sources>\n<history>\n${history}\n</history>\n<member_question>\n${escape(input.text)}\n</member_question>${personal}${input.referral ? "\n<note>אם השאלה רפואית, חובה להפנות לרופא או לאיש מקצוע, בלי לאבחן.</note>" : ""}`;
 }

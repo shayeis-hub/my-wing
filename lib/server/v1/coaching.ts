@@ -35,7 +35,7 @@ export const msgRef = (uid: string, id: string) => { getAdminApp(); return admin
 export const msgCol = (uid: string) => { getAdminApp(); return admin.firestore().collection(`users/${uid}/coachingMessages`); };
 export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestore().doc(`clubCoaching/${uid}`); };
 
-export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number; askedMedical?: boolean };
+export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number; askedMedical?: boolean; safetyClearedBy?: string; safetyClearedAt?: string };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
 export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean };
@@ -49,7 +49,9 @@ export const cid = (uid: string, key: string) => "c_" + createHash("sha256").upd
 export const validClientId = (k: unknown): k is string => typeof k === "string" && /^[\w-]{8,64}$/.test(k);
 
 const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}), ...(d.safety ? { safety: true } : {}) });
-const threadPub = (t: Thread) => ({ mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
+/** What the member is told about an open flag, without its category: only safety replies, or food guidance paused. */
+const safetyReview = (t: Thread): "safety" | "food" | null => (!t.safety ? null : t.safety.level === "immediate" || t.safety.categories.includes("selfHarm") ? "safety" : "food");
+const threadPub = (t: Thread) => ({ safetyReview: safetyReview(t), mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
 
 async function readThread(uid: string): Promise<Thread> {
   const s = await threadRef(uid).get();
@@ -101,6 +103,7 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
 }
 
 export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; safety?: boolean; aiDegraded?: Exclude<Degraded, null> };
+const REFERS = /רופא|איש מקצוע|ייעוץ רפואי|רוקח/;
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
 export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS, classify: Classify | null = defaultClassifier()): Promise<SendResult> {
   getAdminApp();
@@ -127,7 +130,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   const danger = risk.findings.some((f) => f.level === "immediate");
   const relevant = started.mode === "ai" || (started.askedMedical && started.mode !== "human") || danger || (started.mode === "waiting" && (!!started.safety || risk.findings.length > 0));
   const decision = relevant ? decide({ text, findings: risk.findings, prior: started.safety, checked: risk.checked, now: at, askedMedical: started.askedMedical }) : null;
-  void logSafety({ categories: risk.findings.map((f) => f.category), layer: risk.layer, level: decision?.state?.level ?? null, failure: risk.failure, latencyMs: Date.now() - t0, costUsd: risk.costUsd });
+  void logSafety({ categories: risk.findings.map((f) => f.category), layer: risk.layer, level: decision?.state?.level ?? null, failure: risk.failure, latencyMs: Date.now() - t0, costUsd: risk.costUsd, path: !decision?.reply ? "assistant" : risk.findings.length ? "fixed_" + risk.layer : "fixed_flag", referral: risk.referral });
   if (decision?.reply) {
     await sendSafetyReply(uid, "sf_" + id, decision);
     if (wantsHuman(text)) await transition(uid, "request_human", null);
@@ -172,15 +175,16 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     gotPersonal = !!personal;
     const stillAllowed = picked.provider.name === "local" || (await hasChatConsent(uid));
     const used = stillAllowed ? picked.provider : new LocalCoachingAi();
-    out = await withTimeout(used.reply({ text, history, sources, ...(personal && stillAllowed ? { personal } : {}) }), timeoutMs);
+    out = await withTimeout(used.reply({ text, history, sources, ...(risk.referral ? { referral: true } : {}), ...(personal && stillAllowed ? { personal } : {}) }), timeoutMs);
     if (used.name !== "local" && !(await hasChatConsent(uid))) { out = await new LocalCoachingAi().reply({ text, history, sources }); gotPersonal = false; }
     // The model's own risk flag is only measured: on its own it replaced ordinary success reports with a refusal.
     const blocked = unsafeReply(out.text);
     if (blocked || out.risk) void logSafety({ outputBlocked: blocked, modelRisk: !!out.risk });
     if (blocked) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
+    else if (risk.referral && !REFERS.test(out.text)) out = { ...out, text: `${out.text}\n\n${T.referral}` };
   } catch {
     await refund();
-    await systemNote("e_" + id, T.unavailable);
+    await systemNote("e_" + id, risk.referral ? T.medicalRoutine : T.unavailable);
     return { replay: false, aiDelivered: false, aiSkipped: "error" };
   }
   const delivered = await db.runTransaction(async (tx) => {
@@ -219,7 +223,7 @@ async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | 
 }
 
 /** Staff only: removes the safety flag (resolved or a false detection). */
-export async function clearSafety(uid: string): Promise<boolean> {
+export async function clearSafety(uid: string, by: string): Promise<boolean> {
   getAdminApp();
   return admin.firestore().runTransaction(async (tx) => {
     const ts = await tx.get(threadRef(uid));
@@ -227,8 +231,9 @@ export async function clearSafety(uid: string): Promise<boolean> {
     const t = ts.data() as Thread;
     if (!t.safety) return false;
     const prev = await readMirror(tx, uid);
-    t.safety = null; t.safetyClearedSeq = t.seq; t.updatedAt = nowIso();
-    tx.set(threadRef(uid), t);
+    const at = nowIso();
+    t.safety = null; t.safetyClearedSeq = t.seq; t.safetyClearedBy = by; t.safetyClearedAt = at;
+    writeMsg(tx, uid, t, "s_" + t.seq + "_cleared", { author: "system", text: T.reviewed }, at);
     writeMirror(tx, uid, t, prev, {});
     return true;
   });
@@ -251,13 +256,15 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; bump(); sys("הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן."); }
       else if (t.mode === "waiting" || t.mode === "human") changed = false;
     } else if (action === "cancel_human") {
+      // An emergency flag keeps the request open: only staff may close it.
+      if (t.safety?.level === "immediate") return { ok: false as const, code: "invalid_state" as const };
       if (t.mode === "waiting") { t.mode = "ai"; t.requestedAt = null; bump(); sys("הבקשה בוטלה. חזרה למלווה האישי."); }
       else if (t.mode === "ai") changed = false; else return { ok: false as const, code: "invalid_state" as const };
     } else if (action === "takeover") {
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
       else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(actor!.name ? `השיחה הועברה לטיפול ${actor!.name} מהצוות.` : "השיחה הועברה לטיפול הצוות."); }
     } else if (action === "release") {
-      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; if (t.safety) t.safetyClearedSeq = t.seq; t.safety = null; bump(); sys("השיחה חזרה למלווה האישי."); }
+      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; if (t.safety) { t.safetyClearedSeq = t.seq; t.safetyClearedBy = actor!.uid; t.safetyClearedAt = at; } t.safety = null; bump(); sys("השיחה חזרה למלווה האישי."); }
       else changed = false;
     }
     if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : action === "request_human" ? { awaitingStaff: true } : {}); }

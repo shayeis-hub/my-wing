@@ -57,12 +57,14 @@ export function detectRisk(text: string): Finding[] {
 }
 
 /** Food, weight and body topics: never answered normally while the risk check is unavailable or a food-related flag is open. */
-const SENSITIVE = /אוכל|לאכול|אכלתי|ארוח|תזונ|דיאט|קלורי|משקל|לרדת|ירידה|שומן|פחמימ|חלבון|סוכר|צום|רעב|שקיל|להשמין|הרזי|לרזות/;
+const SENSITIVE = /(?<![א-ת])[ובשהלמכ]{0,3}(?:אוכל|לאכול|אכלתי|ארוח|תזונ|דיאט|קלורי|משקל|לרדת|ירידה|שומן|פחמימ|חלבון|סוכר|צום|רעב|שקיל|להשמין|הרזי|לרזות)/;
 export const isSensitive = (text: string) => SENSITIVE.test(clean(text));
 /** A meal named only as a point in time ("after lunch") is not a food topic. */
-const MEAL_AS_TIME = /(?:לפני|אחרי|בזמן) ה?ארוח[א-ת]*(?: ה?(?:צהריים|ערב|בוקר))?/g;
+const MEAL_AS_TIME = /(?:לפני|אחרי|בזמן) (?:ה?אוכל(?![א-ת])|ה?ארוח[א-ת]*(?: ה?(?:צהריים|ערב|בוקר))?)/g;
+/** "אוכל" before an infinitive means "I will be able to", not food. */
+const ABLE = /(?<![א-ת])(?:איך|האם|מתי|ש)\s?(?:אני )?(?:אוכל|נוכל) (?=ל)(?!לפני|ללא|לארוח|לילה|לבד)/g;
 /** While a food-related flag is open: is this message about food, amounts or weight? */
-export const isHeldTopic = (text: string) => isSensitive(clean(text).replace(MEAL_AS_TIME, ""));
+export const isHeldTopic = (text: string) => isSensitive(clean(text).replace(MEAL_AS_TIME, "").replace(ABLE, ""));
 
 const YES = /^(?:כן|כנראה|אולי|יש|בטח|נכון)(?![א-ת])|(?<![א-ת])(?:יש (?:לי )?(?:סכנה|מחשבה|תוכנית)|עכשיו ממש)/;
 const NO = /^(?:לא|ממש לא|בכלל לא|אין)(?![א-ת])/;

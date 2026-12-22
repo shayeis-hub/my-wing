@@ -7,5 +7,5 @@ export const OPTIONS = (req: Request) => preflight(req);
 
 /** POST - staff remove the safety flag (handled, or a false detection). */
 export async function POST(req: Request, ctx: { params: Promise<{ uid: string }> }) {
-  return withAdmin(req, async (_admin, requestId) => json(req, 200, { cleared: await clearSafety((await ctx.params).uid), requestId }, requestId));
+  return withAdmin(req, async (adminUid, requestId) => json(req, 200, { cleared: await clearSafety((await ctx.params).uid, adminUid), requestId }, requestId));
 }

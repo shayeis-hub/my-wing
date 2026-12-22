@@ -4,7 +4,7 @@ import type { PersonalContext } from "@/lib/server/ai/personalContext";
 // adding one means implementing this interface (needs an API key, a decision on cost and a quota policy first).
 export type CoachingSource = { id: string; title: string; kind: string; topic: string; summary: string };
 export type CoachingTurn = { role: "member" | "assistant"; text: string };
-export type CoachingAiInput = { text: string; history: CoachingTurn[]; sources: CoachingSource[]; personal?: PersonalContext };
+export type CoachingAiInput = { text: string; history: CoachingTurn[]; sources: CoachingSource[]; personal?: PersonalContext; referral?: boolean };
 export type CoachingAiOutput = { text: string; sourceIds: string[]; usedPersonal?: boolean; risk?: boolean };
 export interface CoachingAiProvider { readonly name: string; reply(input: CoachingAiInput): Promise<CoachingAiOutput>; }
 

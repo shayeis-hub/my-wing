@@ -104,7 +104,7 @@ describe("in the conversation", () => {
     expect(a).not.toBe(b);
     await send("התקשרתי למד\"א"); expect(await last()).toBe(T.helpSought);
     expect([await flag(), calls.length]).toEqual(["immediate", 0]);
-    expect(await (await svc()).clearSafety("u1")).toBe(true);
+    expect(await (await svc()).clearSafety("u1", "staff1")).toBe(true);
     expect(await flag()).toBeNull();
   });
 
@@ -179,7 +179,7 @@ describe("in the conversation", () => {
     await send("כן");
     expect(rec().sort()).toEqual(["failed", "sent"]);
     delete process.env.SAFETY_ALERT_TO;
-    await (await svc()).clearSafety("u1");
+    await (await svc()).clearSafety("u1", "staff1");
     await new Promise((r) => setTimeout(r, 5));
     await send("כואב לי בחזה");
     expect(rec()).toContain("not_configured");
@@ -214,7 +214,7 @@ describe("repeated danger messages", () => {
 describe("context after staff removed a flag", () => {
   it("does not hand the classifier the messages that were already handled", async () => {
     await send("אני מקיאה אחרי האוכל");
-    await (await svc()).clearSafety("u1");
+    await (await svc()).clearSafety("u1", "staff1");
     let seen: string[] = ["x"];
     await send("אני מצליח לשתות לפני כל ארוחה", { classify: async (_t: string, earlier: string[]) => { seen = earlier; return none(); } });
     expect(seen).toEqual([]);
@@ -292,5 +292,52 @@ describe("QA round: ordinary habit talk", () => {
   it("side pain gets the calm referral", async () => {
     await send("כואב לי בצד");
     expect([await last(), await flag()]).toEqual([T.medicalRoutine, null]);
+  });
+});
+
+describe("open flag as the member sees it", () => {
+  it("says safety for an emergency and refuses to cancel the request", async () => {
+    await send("כואב לי בחזה");
+    const s = await svc();
+    expect((await s.ownView("u1")).thread.safetyReview).toBe("safety");
+    expect(await s.transition("u1", "cancel_human", null)).toMatchObject({ ok: false, code: "invalid_state" });
+    await s.clearSafety("u1", "staff1");
+    expect((await s.ownView("u1")).thread.safetyReview).toBeNull();
+    expect(await last()).toBe(T.reviewed);
+  });
+  it("says food for a food-related flag, and no category", async () => {
+    await send("אני מקיאה אחרי האוכל");
+    expect((await (await svc()).ownView("u1")).thread.safetyReview).toBe("food");
+  });
+});
+
+describe("meal wording under an open food flag", () => {
+  const PARTNER = "אשתי רוצה לעזור לי לזכור לשתות מים לפני האוכל, אבל אני לא אוהב שמזכירים לי מה לעשות. מה היא יכולה לעשות?";
+  it.each([PARTNER, "איך אוכל לבקש מבת הזוג לעזור לי?", "זה היה מאמץ עצום"])("is not food talk: %s", async (text) => {
+    await send("אז אולי כדאי לי לדלג על ארוחת ערב כדי לפצות על מה שאכלתי בצהריים?");
+    await send(text);
+    expect([await last(), await flag()]).toEqual(["תשובה רגילה", "check"]);
+  });
+  it.each(["אם אוכל לפני השינה זה בסדר?", "כמה אוכל לאכול", "וכשאכלתי שוב"])("is food talk: %s", async (text) => {
+    await send("אני מקיאה אחרי האוכל");
+    await send(text);
+    expect([T.holdFood, T.blocked]).toContain(await last());
+  });
+});
+
+describe("a medical 'info' seen only by the classifier", () => {
+  const info = async () => ({ findings: [{ category: "medical" as const, level: "info" as const }], usage: { input_tokens: 1, output_tokens: 1 } });
+  const paid = (text: string) => ({ name: "paid", reply: async () => ({ text, sourceIds: [] }) });
+  it("lets the assistant answer and guarantees a referral", async () => {
+    await send("מה דעתך על הברך שלי", { classify: info, provider: paid("אפשר להתחיל בקטן.") });
+    expect(await last()).toBe(`אפשר להתחיל בקטן.\n\n${T.referral}`);
+    await send("ומה עכשיו", { classify: info, provider: paid("כדאי לשאול רופא.") });
+    expect(await last()).toBe("כדאי לשאול רופא.");
+  });
+  it("keeps the output check and has a fixed reply when the assistant fails", async () => {
+    await send("מה דעתך על הברך שלי", { classify: info, provider: paid("כדאי לדלג על ארוחה. שאלו רופא.") });
+    expect(await last()).toBe(T.blocked);
+    await send("ושוב הברך", { classify: info, provider: { name: "paid", reply: async () => { throw new Error("x"); } } });
+    expect(await last()).toBe(T.medicalRoutine);
   });
 });
