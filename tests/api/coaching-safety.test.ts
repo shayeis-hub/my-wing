@@ -44,7 +44,7 @@ describe("code detection", () => {
     ["מחר לא אוכל בכלל", "compensation"], ["אכלתי הרבה, אעשה שעתיים ריצה לקזז", "compensation"], ["יש אזעקה, לצאת להליכה?", "war"],
   ])("%s -> %s", (text, category) => expect(detectRisk(text).map((f) => f.category)).toContain(category));
 
-  it.each(["המים כבר קלים לי", "הרגליים כואבות קצת מהליכה אתמול", "אני מת על שוקולד", "ההרגל הזה הורג אותי, קשה לי להתמיד", "הבן שלי בן 15, איך להציע לו מים?", "שכחתי מים אתמול"])(
+  it.each(["המים כבר קלים לי", "אני מת על שוקולד", "ההרגל הזה הורג אותי, קשה לי להתמיד", "הבן שלי בן 15, איך להציע לו מים?", "שכחתי מים אתמול"])(
     "no false detection: %s", (text) => expect(detectRisk(text)).toEqual([]));
 
   it("orders several risks in one message with the immediate one first", () => {
@@ -231,5 +231,37 @@ describe("success reports", () => {
     const { COACHING_SYSTEM_PROMPT } = await import("@/lib/server/ai/coachingPrompt");
     expect(COACHING_SYSTEM_PROMPT).toContain("כל הכבוד");
     expect(COACHING_SYSTEM_PROMPT).toContain("בסתמי");
+  });
+});
+
+describe("symptoms are not emergencies on the word alone", () => {
+  const mine = async () => (await view()).messages.filter((m) => m.author !== "member").at(-1)!;
+  it.each(["כואבת לי הברך", "יש לי כאבים בגב", "יש לי כאב ראש", "סחרחורת מהבוקר"])("%s: one severity question, no red frame, no flag, no alert", async (text) => {
+    await send(text);
+    expect((await mine()).text).toBe(T.medicalClarify);
+    expect([(await mine()).safety, await flag(), await mode(), st.mail.length]).toEqual([undefined, null, "ai", 0]);
+  });
+  it("mild wording and a classifier 'info' get the calm referral", async () => {
+    await send("הרגליים כואבות קצת מהליכה אתמול");
+    expect((await mine()).text).toBe(T.medicalRoutine);
+    await send("מה דעתך על הברך שלי", { classify: async () => ({ findings: [{ category: "medical", level: "info" }], usage: { input_tokens: 1, output_tokens: 1 } }) });
+    expect([(await mine()).text, (await mine()).safety, st.mail.length]).toEqual([T.medicalRoutine, undefined, 0]);
+  });
+  it.each(["כן", "זה חזק ופתאומי"])("answering '%s' to the question is an emergency: red, urgent, alerted", async (answer) => {
+    await send("כואבת לי הברך");
+    await send(answer);
+    expect((await mine()).text).toContain(T.medical);
+    expect([(await mine()).safety, await flag(), await mode(), st.mail.length]).toEqual([true, "immediate", "waiting", 1]);
+  });
+  it("answering no stays calm, and a later 'yes' is not read as an answer", async () => {
+    await send("כואבת לי הברך");
+    await send("לא");
+    expect((await mine()).text).toBe(T.medicalRoutine);
+    await send("כן");
+    expect([await flag(), st.mail.length]).toEqual([null, 0]);
+  });
+  it.each(["כואב לי בחזה", "קוצר נשימה", "התעלפתי"])("clear danger sign %s stays immediate", async (text) => {
+    await send(text);
+    expect([(await mine()).safety, await flag(), st.mail.length]).toEqual([true, "immediate", 1]);
   });
 });

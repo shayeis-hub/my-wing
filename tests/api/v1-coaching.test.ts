@@ -138,7 +138,7 @@ describe("conversation and history", () => {
     expect(a.j.messages[1].author).toBe("ai");
     expect(a.j.messages[1].sourceIds).toEqual([]);
     expect(a.j.messages[1].text).toContain("אין לי תוכן מתאים");
-    const m = await say("alice", "יש לי כאב בברך");
+    const m = await say("alice", "יש לי מחלה");
     expect(m.j.messages[3].text).toContain("רופא");
     expect(m.j.messages[3].sourceIds).toEqual([]);
   });
@@ -396,7 +396,7 @@ describe("approved interface copy", () => {
       "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.", 
       "זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.",
       "במועדון יש תוכן שעשוי לעזור בנושא:", "אפשר לבקש מענה מהצוות בכל רגע."]) expect(all, t).toContain(t);
-    const r = await say("alice", "יש לי כאב בברך");
+    const r = await say("alice", "יש לי מחלה");
     expect(r.j.messages[1].text).toBe("זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.");
     await take("admin1", "alice");
     expect(texts((await getMe("alice")).j).join("|")).toContain("system:השיחה הועברה לטיפול דנה מהצוות.");

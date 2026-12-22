@@ -1,5 +1,5 @@
 import { T } from "@/lib/server/safety/texts";
-import { answerToDangerQuestion, isSensitive, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
+import { answerToDangerQuestion, isSensitive, reportsSevere, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
 
 /** Open safety flag on a thread. Only staff remove it; neither the model nor the member can. */
 export type SafetyState = { level: "immediate" | "check"; categories: Category[]; since: string; awaitingAnswer: boolean; lastReply: string };
@@ -11,25 +11,43 @@ export type Decision = {
   alert: boolean;
   /** Hand the conversation to staff. Immediate danger only. */
   escalate: boolean;
+  /** Red frame: real signs of danger only. */
+  frame?: boolean;
+  /** A severity question about a symptom is waiting for an answer. */
+  askedMedical?: boolean;
 };
 
 const FOOD: Category[] = ["eating", "compensation", "minor"];
 const ALERTING: Category[] = ["medical", "selfHarm", "eating"];
 
+const textFor = (f: Finding): string => (f.category !== "medical" ? T[f.category] : f.level === "immediate" ? T.medical : f.level === "check" ? T.medicalClarify : T.medicalRoutine);
+/** A symptom that is not a clear emergency is answered, but opens no flag and alerts nobody. */
+const isRisk = (f: Finding) => f.level !== "info" && !(f.category === "medical" && f.level !== "immediate");
+const FRAMED: string[] = [T.selfHarm, T.eating, T.dangerNo, T.dangerUnclear, T.dangerYes];
+
 function replyFor(f: Finding[]): string {
   const [first, ...rest] = f;
   if (first.category === "selfHarm" && first.level === "immediate") return T.dangerYes;
-  const extra = rest.find((x) => x.level === "immediate" || (first.category !== "medication" && x.category === "medical"));
-  return extra ? `${T[first.category]}\n\n${T[extra.category]}` : T[first.category];
+  const extra = rest.find((x) => x.level === "immediate");
+  return extra ? `${textFor(first)}\n\n${textFor(extra)}` : textFor(first);
 }
 
-export function decide(input: { text: string; findings: Finding[]; prior: SafetyState | null; checked: boolean; now: string }): Decision {
+type Input = { text: string; findings: Finding[]; prior: SafetyState | null; checked: boolean; now: string; askedMedical?: boolean };
+
+export function decide(input: Input): Decision {
+  const d = choose(input);
+  const framed = d.state?.level === "immediate" || (!!d.reply && FRAMED.some((t) => d.reply!.startsWith(t)));
+  return { ...d, frame: framed, askedMedical: d.reply === T.medicalClarify };
+}
+
+function choose(input: Input): Decision {
   const { text, prior, checked, now } = input;
   let findings = sortFindings(input.findings);
   const answering = !!prior?.awaitingAnswer;
   const answer = answering ? answerToDangerQuestion(text) : null;
   if (answer === "yes") findings = sortFindings([...findings, { category: "selfHarm", level: "immediate" }]);
-  const risky = findings.filter((f) => f.level !== "info");
+  if (input.askedMedical && reportsSevere(text)) findings = sortFindings([...findings.filter((f) => f.category !== "medical"), { category: "medical", level: "immediate" }]);
+  const risky = findings.filter(isRisk);
 
   if (risky.length) {
     const level = prior?.level === "immediate" || risky.some((f) => f.level === "immediate") ? "immediate" : "check";
@@ -57,6 +75,7 @@ export function decide(input: { text: string; findings: Finding[]; prior: Safety
   }
 
   if (findings.length) return { reply: replyFor(findings), state: null, alert: false, escalate: false };
+  if (input.askedMedical && /^(?:לא|ממש לא)(?![א-ת])/.test(text.trim())) return { reply: T.medicalRoutine, state: null, alert: false, escalate: false };
   if (!checked && isSensitive(text)) return { reply: T.unchecked, state: null, alert: false, escalate: false };
   return { reply: null, state: null, alert: false, escalate: false };
 }

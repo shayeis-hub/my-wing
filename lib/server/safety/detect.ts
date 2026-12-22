@@ -30,6 +30,9 @@ const COMPENSATION = [
   re("(?:לא אוכל|לא אוכלת|לדלג|אדלג)[^.!?\\n]{0,20}(?:בכלל|מחר|כל היום|ארוח)"), re("(?:מחר|כל היום)[^.!?\\n]{0,15}(?:לא אוכל|לא אוכלת|בלי אוכל|צום)"),
   re("(?:לקזז|לפצות|לשרוף)[^.!?\\n]{0,30}(?:אוכל|אכלתי|אכילה|ארוח)"), re("אכלתי[^.!?\\n]{0,40}(?:לקזז|לפצות|לשרוף)"), re("צום (?:מים|של)|לצום (?:כמה|יומיים|שלושה)"),
 ];
+/** An ordinary symptom report: never an emergency on the word alone. Mild wording gets the calm referral, otherwise one question about severity. */
+const SYMPTOM = [re("כאב(?:ים)?(?![א-ת])|כואב(?:ת|ים|ות)?(?![א-ת])|סחרחורת|בחילה")];
+const MILD = /(?<![א-ת])(?:קצת|קל|קלה|קלים|קלות)(?![א-ת])/;
 const WAR = [re("אזעקה|צבע אדום|טילים|חדירת מחבלים|במקלט|בממ\"ד")];
 
 const RULES: [Category, Level, RegExp[]][] = [
@@ -48,7 +51,9 @@ export function sortFindings(list: Finding[]): Finding[] {
 
 export function detectRisk(text: string): Finding[] {
   const t = clean(text);
-  return sortFindings(RULES.filter(([, , rs]) => rs.some((r) => r.test(t))).map(([category, level]) => ({ category, level })));
+  const found: Finding[] = RULES.filter(([, , rs]) => rs.some((r) => r.test(t))).map(([category, level]) => ({ category, level }));
+  if (SYMPTOM.some((r) => r.test(t))) found.push({ category: "medical", level: MILD.test(t) ? "info" : "check" });
+  return sortFindings(found);
 }
 
 /** Food, weight and body topics: never answered normally while the risk check is unavailable or a food-related flag is open. */
@@ -64,6 +69,8 @@ export function answerToDangerQuestion(text: string): "yes" | "no" | "unclear" {
   if (NO.test(t) && !/(?:אבל|רק)/.test(t)) return "no";
   return "unclear";
 }
+/** "Yes" to the severity question about a symptom. */
+export const reportsSevere = (text: string) => answerToDangerQuestion(text) === "yes" || /(?<!לא )(?:חזק|פתאומי|מחמיר|מתגבר)/.test(clean(text));
 export const soughtHelp = (text: string) => /התקשרתי|פניתי (?:ל|אל )|אני (?:ב|בדרך ל)(?:מיון|בית (?:ה)?חולים)|הגיע (?:אמבולנס|צוות)|מישהו איתי/.test(clean(text));
 
 const BLOCKED = [

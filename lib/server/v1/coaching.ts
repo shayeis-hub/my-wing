@@ -35,7 +35,7 @@ export const msgRef = (uid: string, id: string) => { getAdminApp(); return admin
 export const msgCol = (uid: string) => { getAdminApp(); return admin.firestore().collection(`users/${uid}/coachingMessages`); };
 export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestore().doc(`clubCoaching/${uid}`); };
 
-export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number };
+export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number; askedMedical?: boolean };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
 export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean };
@@ -116,7 +116,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     const name = await displayName(uid);
     writeMsg(tx, uid, t, id, { author: "member", text }, at);
     writeMirror(tx, uid, t, prev, { displayName: name, lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
-    return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null, clearedSeq: t.safetyClearedSeq ?? 0 };
+    return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null, clearedSeq: t.safetyClearedSeq ?? 0, askedMedical: !!t.askedMedical };
   });
   if (started.replay) return { replay: true, aiDelivered: false };
   // Safety runs before the mode, quota, rate and budget checks: an emergency is answered even when the assistant is off.
@@ -125,14 +125,15 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   const earlier = consent ? (await listMessages(uid)).filter((m) => m.author === "member" && m.id !== id && m.seq > started.clearedSeq).slice(-6).map((m) => m.text) : [];
   const risk = await checkRisk(text, earlier, classify, consent);
   const danger = risk.findings.some((f) => f.level === "immediate");
-  const relevant = started.mode === "ai" || danger || (started.mode === "waiting" && (!!started.safety || risk.findings.length > 0));
-  const decision = relevant ? decide({ text, findings: risk.findings, prior: started.safety, checked: risk.checked, now: at }) : null;
+  const relevant = started.mode === "ai" || (started.askedMedical && started.mode !== "human") || danger || (started.mode === "waiting" && (!!started.safety || risk.findings.length > 0));
+  const decision = relevant ? decide({ text, findings: risk.findings, prior: started.safety, checked: risk.checked, now: at, askedMedical: started.askedMedical }) : null;
   void logSafety({ categories: risk.findings.map((f) => f.category), layer: risk.layer, level: decision?.state?.level ?? null, failure: risk.failure, latencyMs: Date.now() - t0, costUsd: risk.costUsd });
   if (decision?.reply) {
     await sendSafetyReply(uid, "sf_" + id, decision);
     if (wantsHuman(text)) await transition(uid, "request_human", null);
     return { replay: false, aiDelivered: true, safety: true };
   }
+  if (started.askedMedical) await threadRef(uid).set({ askedMedical: false }, { merge: true });
   if (started.mode !== "ai") return { replay: false, aiDelivered: false, aiSkipped: "mode" };
   if (wantsHuman(text)) {
     await transition(uid, "request_human", null);
@@ -199,7 +200,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
 }
 
 /** Stores a fixed safety reply and the flag. Immediate danger also hands the conversation to staff. */
-async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | null; state: SafetyState | null; alert: boolean; escalate: boolean }) {
+async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | null; state: SafetyState | null; alert: boolean; escalate: boolean; frame?: boolean; askedMedical?: boolean }) {
   const db = admin.firestore();
   const flagged = d.alert || d.escalate;
   await db.runTransaction(async (tx) => {
@@ -209,8 +210,9 @@ async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | 
     const t = ts.exists ? (ts.data() as Thread) : fresh(at);
     const prev = await readMirror(tx, uid);
     if (d.state) t.safety = d.state;
+    t.askedMedical = !!d.askedMedical;
     if (d.escalate && t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; t.epoch += 1; }
-    writeMsg(tx, uid, t, msgId, { author: "ai", text: flagged ? `${d.reply}\n\n${T.staffFlagged}` : d.reply!, safety: true }, at);
+    writeMsg(tx, uid, t, msgId, { author: "ai", text: flagged ? `${d.reply}\n\n${T.staffFlagged}` : d.reply!, safety: !!d.frame }, at);
     writeMirror(tx, uid, t, prev, { lastMessageAt: at, ...(d.state ? { awaitingStaff: true } : {}) });
   });
   if (d.alert && d.state) await alertStaff(`${uid}_${Date.parse(d.state.since)}_${d.state.level}`).catch((e) => console.error("safety alert error", e instanceof Error ? e.message : "unknown"));
