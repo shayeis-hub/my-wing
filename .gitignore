@@ -57,3 +57,5 @@ storage-debug.log
 # Vercel CLI temp env (contains tokens)
 .env.vercel.tmp
 .env*.tmp
+
+tests/eval/results/

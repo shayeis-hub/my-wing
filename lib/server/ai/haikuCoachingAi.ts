@@ -3,6 +3,7 @@ import { LOW_EFFORT } from "@/lib/ai/model";
 import { textOf } from "@/lib/ai/responseText";
 import { recordSpend } from "@/lib/server/ai/gateway";
 import { buildCoachingUserContent, COACHING_SYSTEM_PROMPT, SAFETY_RULES } from "@/lib/server/ai/coachingPrompt";
+import { COACH_KNOWLEDGE } from "@/lib/server/ai/coachKnowledge";
 import { LocalCoachingAi, MEDICAL, pickSources, type CoachingAiInput, type CoachingAiOutput, type CoachingAiProvider } from "@/lib/server/v1/coachingAi";
 
 const MODEL = "claude-haiku-5-5";
@@ -37,7 +38,7 @@ export class HaikuCoachingAi implements CoachingAiProvider {
         model: MODEL,
         max_tokens: MAX_TOKENS,
         ...LOW_EFFORT,
-        system: `${SAFETY_RULES}\n\n${COACHING_SYSTEM_PROMPT}`,
+        system: `${SAFETY_RULES}\n\n${COACHING_SYSTEM_PROMPT}\n\n${COACH_KNOWLEDGE}`,
         messages: [{ role: "user", content: buildCoachingUserContent(sent, picks) }],
       },
       { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },

@@ -77,7 +77,7 @@ describe("HaikuCoachingAi", () => {
 describe("prompt", () => {
   it("lets the model answer greetings and general habit questions warmly without presenting them as club content", () => {
     expect(COACHING_SYSTEM_PROMPT).toContain("בברכה או בשיחת חולין");
-    expect(COACHING_SYSTEM_PROMPT).toContain("ולא תוכן מהמועדון");
+    expect(COACHING_SYSTEM_PROMPT).toContain("ולא חלק מהשיטה");
     expect(COACHING_SYSTEM_PROMPT).not.toContain("עונים רק על סמך");
   });
 
