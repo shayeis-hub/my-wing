@@ -1,3 +1,4 @@
+import { oncePerRequest } from "@/lib/server/v1/requestCache";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
 import { membershipAccess, type MembershipDoc } from "@/lib/server/v1/membership";
 import { signPath } from "@/lib/server/media";
@@ -143,9 +144,12 @@ export function membershipGrantActive(d: MembershipDoc | undefined, nowMs: numbe
   return membershipAccess(d, nowMs).active;
 }
 
-async function membershipActive(uid: string, nowMs: number): Promise<boolean> {
+async function membershipDoc(uid: string): Promise<MembershipDoc | undefined> {
   const s = await admin.firestore().doc(`users/${uid}/clubMembership/main`).get();
-  return s.exists && membershipGrantActive(s.data() as MembershipDoc, nowMs);
+  return s.exists ? (s.data() as MembershipDoc) : undefined;
+}
+async function membershipActive(uid: string, nowMs: number): Promise<boolean> {
+  return membershipGrantActive(await oncePerRequest(`membership:${uid}`, () => membershipDoc(uid)), nowMs);
 }
 
 export const MEMBER_ROSTER_LIMIT = 1000;

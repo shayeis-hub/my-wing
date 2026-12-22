@@ -1,5 +1,5 @@
 import { getAdminApp } from "@/lib/firebase/admin";
-import { json, preflight, withAuth } from "@/lib/server/v1/http";
+import { json, preflight, sinceParam, withAuth } from "@/lib/server/v1/http";
 import { canAccess, isAdminUid } from "@/lib/server/v1/content";
 import { listInbox } from "@/lib/server/v1/inbox";
 
@@ -11,6 +11,6 @@ export async function GET(req: Request) {
   return withAuth(req, async (uid, requestId) => {
     getAdminApp();
     if (!(await canAccess(uid, await isAdminUid(uid), { id: "club", access: "חברים" }))) return json(req, 200, { entitled: false, items: [], unread: 0, requestId }, requestId);
-    return json(req, 200, { entitled: true, ...(await listInbox(uid)), requestId }, requestId);
+    return json(req, 200, { entitled: true, ...(await listInbox(uid, sinceParam(req))), requestId }, requestId);
   });
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { getUidFromRequest } from "@/lib/server/auth";
+import { withRequestCache } from "@/lib/server/v1/requestCache";
 
 /**
  * Shared plumbing for /api/v1 (the API consumed by the Derech Keva portal).
@@ -43,15 +44,29 @@ export function fail(req: Request, status: number, code: string, message: string
   return json(req, status, { code, message, requestId }, requestId);
 }
 
+const seqParam = (v: unknown): number | undefined => (/^\d{1,9}$/.test(String(v ?? "")) ? Number(v) : undefined);
+export function msgCursor(after: unknown, before?: unknown): { after?: number; before?: number } {
+  const a = seqParam(after), b = seqParam(before);
+  return a !== undefined ? { after: a } : b !== undefined ? { before: b } : {};
+}
+export const queryOf = (req: Request, key: string): string | null => new URL(req.url).searchParams.get(key);
+export function sinceParam(req: Request): string | undefined {
+  const v = queryOf(req, "since");
+  return v && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(v) ? v : undefined;
+}
+
 /** Runs `fn` for an authenticated caller; converts unexpected errors into a generic 503 without details. */
 export async function withAuth(req: Request, fn: (uid: string, requestId: string) => Promise<Response>): Promise<Response> {
   const requestId = randomUUID();
   const uid = await getUidFromRequest(req);
   if (!uid) return fail(req, 401, "unauthenticated", "Sign in required", requestId);
   try {
-    return await fn(uid, requestId);
+    return await withRequestCache(() => fn(uid, requestId));
   } catch (err) {
-    console.error("v1 error", requestId, err instanceof Error ? err.message : "unknown");
+    const message = err instanceof Error ? err.message : "unknown";
+    console.error("v1 error", requestId, message);
+    // A spent database quota does not clear by retrying: say so, and clients stop polling.
+    if (message.includes("RESOURCE_EXHAUSTED")) return fail(req, 503, "quota_exceeded", "Service is over its usage limit", requestId);
     return fail(req, 503, "temporarily_unavailable", "Try again later", requestId);
   }
 }

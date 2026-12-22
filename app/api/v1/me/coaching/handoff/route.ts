@@ -1,5 +1,5 @@
 import { getAdminApp } from "@/lib/firebase/admin";
-import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
+import { fail, json, msgCursor, preflight, withAuth } from "@/lib/server/v1/http";
 import { canAccess, isAdminUid } from "@/lib/server/v1/content";
 import { ownView, transition } from "@/lib/server/v1/coaching";
 
@@ -16,6 +16,6 @@ export async function POST(req: Request) {
     if (body?.action !== "request" && body?.action !== "cancel") return fail(req, 400, "invalid_action", "action must be request or cancel", requestId);
     const r = await transition(uid, body.action === "request" ? "request_human" : "cancel_human", null);
     if (!r.ok) return fail(req, 409, r.code, "The conversation is already with a human", requestId);
-    return json(req, 200, { ...(await ownView(uid)), changed: r.changed, requestId }, requestId);
+    return json(req, 200, { ...(await ownView(uid, msgCursor(body?.after))), changed: r.changed, requestId }, requestId);
   });
 }
