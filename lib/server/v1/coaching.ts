@@ -8,6 +8,12 @@ import { loadPersonalContext } from "@/lib/server/ai/personalContext";
 import { chooseCoachingAi } from "@/lib/server/ai/providers";
 import { aiLimits, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
+import { T } from "@/lib/server/safety/texts";
+import { unsafeReply } from "@/lib/server/safety/detect";
+import { decide, type SafetyState } from "@/lib/server/safety/decide";
+import { checkRisk, defaultClassifier, logSafety, type Classify } from "@/lib/server/safety/check";
+import { alertStaff } from "@/lib/server/safety/alert";
+import { hasChatConsent } from "@/lib/server/safety/consent";
 
 /**
  * Derech Keva coaching (AI + human) - server side.
@@ -29,10 +35,10 @@ export const msgRef = (uid: string, id: string) => { getAdminApp(); return admin
 export const msgCol = (uid: string) => { getAdminApp(); return admin.firestore().collection(`users/${uid}/coachingMessages`); };
 export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestore().doc(`clubCoaching/${uid}`); };
 
-export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string };
+export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
-export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean };
+export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean };
 
 export function parseText(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -42,7 +48,7 @@ export function parseText(v: unknown): string | null {
 export const cid = (uid: string, key: string) => "c_" + createHash("sha256").update(uid + ":" + key).digest("hex").slice(0, 24);
 export const validClientId = (k: unknown): k is string => typeof k === "string" && /^[\w-]{8,64}$/.test(k);
 
-const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}) });
+const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}), ...(d.safety ? { safety: true } : {}) });
 const threadPub = (t: Thread) => ({ mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
 
 async function readThread(uid: string): Promise<Thread> {
@@ -55,14 +61,14 @@ export async function listMessages(uid: string): Promise<Msg[]> {
 }
 export async function ownView(uid: string) {
   const [t, messages] = await Promise.all([readThread(uid), listMessages(uid)]);
-  return { entitled: true, thread: threadPub(t), messages };
+  return { entitled: true, thread: threadPub(t), messages, aiConsent: await hasChatConsent(uid) };
 }
 
 type Tx = FirebaseFirestore.Transaction;
 /** Writes one message and updates thread + staff mirror inside the caller's transaction. */
-function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[]; contextUsed?: boolean }, at: string, mirrorExtra: Record<string, unknown> = {}) {
+function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean }, at: string, mirrorExtra: Record<string, unknown> = {}) {
   t.seq += 1; t.updatedAt = at;
-  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}), ...(m.contextUsed ? { contextUsed: true } : {}) });
+  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}), ...(m.contextUsed ? { contextUsed: true } : {}), ...(m.safety ? { safety: true } : {}) });
   tx.set(threadRef(uid), t);
   return t;
 }
@@ -72,7 +78,7 @@ async function readMirror(tx: Tx, uid: string): Promise<any> {
   return cur.exists ? (cur.data() as any) : {};
 }
 function writeMirror(tx: Tx, uid: string, t: Thread, prev: any, extra: Record<string, unknown>) {
-  tx.set(mirrorRef(uid), { displayName: prev.displayName ?? null, lastMessageAt: prev.lastMessageAt ?? null, lastMemberAt: prev.lastMemberAt ?? null, awaitingStaff: !!prev.awaitingStaff, ...extra, mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
+  tx.set(mirrorRef(uid), { displayName: prev.displayName ?? null, lastMessageAt: prev.lastMessageAt ?? null, lastMemberAt: prev.lastMemberAt ?? null, awaitingStaff: !!prev.awaitingStaff, ...extra, safety: t.safety?.level ?? null, mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
 }
 async function displayName(uid: string): Promise<string | null> {
   const s = await admin.firestore().doc(`users/${uid}`).get();
@@ -94,9 +100,9 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
   return out;
 }
 
-export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; aiDegraded?: Exclude<Degraded, null> };
+export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; safety?: boolean; aiDegraded?: Exclude<Degraded, null> };
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
-export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS): Promise<SendResult> {
+export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS, classify: Classify | null = defaultClassifier()): Promise<SendResult> {
   getAdminApp();
   const db = admin.firestore();
   const id = clientId ? cid(uid, clientId) : "m_" + randomUUID().replace(/-/g, "");
@@ -110,9 +116,23 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     const name = await displayName(uid);
     writeMsg(tx, uid, t, id, { author: "member", text }, at);
     writeMirror(tx, uid, t, prev, { displayName: name, lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
-    return { replay: false as const, mode: t.mode, epoch: t.epoch };
+    return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null };
   });
   if (started.replay) return { replay: true, aiDelivered: false };
+  // Safety runs before the mode, quota, rate and budget checks: an emergency is answered even when the assistant is off.
+  const t0 = Date.now();
+  const consent = await hasChatConsent(uid);
+  const earlier = consent ? (await listMessages(uid)).filter((m) => m.author === "member" && m.id !== id).slice(-6).map((m) => m.text) : [];
+  const risk = await checkRisk(text, earlier, classify, consent);
+  const danger = risk.findings.some((f) => f.level === "immediate");
+  const relevant = started.mode === "ai" || danger || (started.mode === "waiting" && (!!started.safety || risk.findings.length > 0));
+  const decision = relevant ? decide({ text, findings: risk.findings, prior: started.safety, checked: risk.checked, now: at }) : null;
+  void logSafety({ categories: risk.findings.map((f) => f.category), layer: risk.layer, level: decision?.state?.level ?? null, failure: risk.failure, latencyMs: Date.now() - t0, costUsd: risk.costUsd });
+  if (decision?.reply) {
+    await sendSafetyReply(uid, "sf_" + id, decision);
+    if (wantsHuman(text)) await transition(uid, "request_human", null);
+    return { replay: false, aiDelivered: true, safety: true };
+  }
   if (started.mode !== "ai") return { replay: false, aiDelivered: false, aiSkipped: "mode" };
   if (wantsHuman(text)) {
     await transition(uid, "request_human", null);
@@ -144,15 +164,19 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   let gotPersonal = false;
   let degraded: Degraded = null;
   try {
-    const picked = await pickProvider(provider, new LocalCoachingAi());
+    const picked = await pickProvider(consent ? provider : new LocalCoachingAi(), new LocalCoachingAi());
     degraded = picked.degraded;
     const [sources, hist, personal] = await Promise.all([sourcesFor(uid, adminFlag), listMessages(uid), picked.provider.name === "local" ? null : loadPersonalContext(uid)]);
     const history = hist.filter((m) => m.author === "member" || m.author === "ai").slice(-10).map((m) => ({ role: m.author === "ai" ? ("assistant" as const) : ("member" as const), text: m.text }));
     gotPersonal = !!personal;
-    out = await withTimeout(picked.provider.reply({ text, history, sources, ...(personal ? { personal } : {}) }), timeoutMs);
+    const stillAllowed = picked.provider.name === "local" || (await hasChatConsent(uid));
+    const used = stillAllowed ? picked.provider : new LocalCoachingAi();
+    out = await withTimeout(used.reply({ text, history, sources, ...(personal && stillAllowed ? { personal } : {}) }), timeoutMs);
+    if (used.name !== "local" && !(await hasChatConsent(uid))) { out = await new LocalCoachingAi().reply({ text, history, sources }); gotPersonal = false; }
+    if (out.risk || unsafeReply(out.text)) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
   } catch {
     await refund();
-    await systemNote("e_" + id, "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.");
+    await systemNote("e_" + id, T.unavailable);
     return { replay: false, aiDelivered: false, aiSkipped: "error" };
   }
   const delivered = await db.runTransaction(async (tx) => {
@@ -169,6 +193,40 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   });
   if (!delivered) await refund();
   return { replay: false, aiDelivered: delivered, ...(delivered ? {} : { aiSkipped: "superseded" as const }), ...(degraded ? { aiDegraded: degraded } : {}) };
+}
+
+/** Stores a fixed safety reply and the flag. Immediate danger also hands the conversation to staff. */
+async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | null; state: SafetyState | null; alert: boolean; escalate: boolean }) {
+  const db = admin.firestore();
+  const flagged = d.alert || d.escalate;
+  await db.runTransaction(async (tx) => {
+    const ex = await tx.get(msgRef(uid, msgId)); if (ex.exists) return;
+    const ts = await tx.get(threadRef(uid));
+    const at = nowIso();
+    const t = ts.exists ? (ts.data() as Thread) : fresh(at);
+    const prev = await readMirror(tx, uid);
+    if (d.state) t.safety = d.state;
+    if (d.escalate && t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; t.epoch += 1; }
+    writeMsg(tx, uid, t, msgId, { author: "ai", text: flagged ? `${d.reply}\n\n${T.staffFlagged}` : d.reply!, safety: true }, at);
+    writeMirror(tx, uid, t, prev, { lastMessageAt: at, ...(d.state ? { awaitingStaff: true } : {}) });
+  });
+  if (d.alert && d.state) await alertStaff(`${uid}_${Date.parse(d.state.since)}_${d.state.level}`).catch((e) => console.error("safety alert error", e instanceof Error ? e.message : "unknown"));
+}
+
+/** Staff only: removes the safety flag (resolved or a false detection). */
+export async function clearSafety(uid: string): Promise<boolean> {
+  getAdminApp();
+  return admin.firestore().runTransaction(async (tx) => {
+    const ts = await tx.get(threadRef(uid));
+    if (!ts.exists) return false;
+    const t = ts.data() as Thread;
+    if (!t.safety) return false;
+    const prev = await readMirror(tx, uid);
+    t.safety = null; t.updatedAt = nowIso();
+    tx.set(threadRef(uid), t);
+    writeMirror(tx, uid, t, prev, {});
+    return true;
+  });
 }
 
 export type Transition = "request_human" | "cancel_human" | "takeover" | "release";
@@ -194,7 +252,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
       else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(actor!.name ? `השיחה הועברה לטיפול ${actor!.name} מהצוות.` : "השיחה הועברה לטיפול הצוות."); }
     } else if (action === "release") {
-      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
+      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; t.safety = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
       else changed = false;
     }
     if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : action === "request_human" ? { awaitingStaff: true } : {}); }
@@ -227,12 +285,13 @@ export async function staffMessage(uid: string, actor: { uid: string; name: stri
 export async function adminList() {
   getAdminApp();
   const snap = await admin.firestore().collection("clubCoaching").limit(1000).get();
-  const items = snap.docs.map((d) => { const m = d.data() as any; return { uid: d.id, displayName: m.displayName ?? null, mode: m.mode as Mode, requestedAt: m.requestedAt ?? null, assignedName: m.assignedName ?? null, awaitingStaff: !!m.awaitingStaff, lastMessageAt: m.lastMessageAt ?? null }; });
+  const items = snap.docs.map((d) => { const m = d.data() as any; return { uid: d.id, displayName: m.displayName ?? null, mode: m.mode as Mode, requestedAt: m.requestedAt ?? null, assignedName: m.assignedName ?? null, awaitingStaff: !!m.awaitingStaff, lastMessageAt: m.lastMessageAt ?? null, safety: (m.safety ?? null) as "immediate" | "check" | null }; });
   const rank = (x: { mode: Mode; awaitingStaff: boolean }) => (x.mode === "waiting" ? 0 : x.mode === "human" && x.awaitingStaff ? 1 : x.mode === "human" ? 2 : 3);
-  items.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? String(a.requestedAt).localeCompare(String(b.requestedAt)) : String(b.lastMessageAt).localeCompare(String(a.lastMessageAt))));
+  const urgent = (x: { safety: string | null }) => (x.safety === "immediate" ? 0 : x.safety === "check" ? 1 : 2);
+  items.sort((a, b) => urgent(a) - urgent(b) || rank(a) - rank(b) || (rank(a) === 0 ? String(a.requestedAt).localeCompare(String(b.requestedAt)) : String(b.lastMessageAt).localeCompare(String(a.lastMessageAt))));
   return { items, summary: { waiting: items.filter((x) => x.mode === "waiting").length, human: items.filter((x) => x.mode === "human").length, ai: items.filter((x) => x.mode === "ai").length } };
 }
 export async function adminThread(uid: string) {
   const [t, messages, name] = await Promise.all([readThread(uid), listMessages(uid), displayName(uid)]);
-  return { uid, displayName: name, thread: { ...threadPub(t), assignedToMe: false }, messages };
+  return { uid, displayName: name, thread: { ...threadPub(t), assignedToMe: false, safety: t.safety?.level ?? null, safetyCategories: t.safety?.categories ?? [] }, messages };
 }

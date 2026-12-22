@@ -55,7 +55,7 @@ describe("prompt", () => {
     expect(without).not.toContain("member_data");
     const withCtx = buildCoachingUserContent(input("שינה", FULL.context), sources);
     expect(withCtx).toContain("<member_data>");
-    expect(withCtx).toMatch(/1800/);
+    expect(withCtx).not.toMatch(/1800|קלוריות/);
     expect(withCtx).toMatch(/7300/);
     expect(describePersonalContext(FULL.context)).not.toMatch(/weight|משקל/);
   });

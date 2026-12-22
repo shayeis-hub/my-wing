@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { LOW_EFFORT } from "@/lib/ai/model";
 import { textOf } from "@/lib/ai/responseText";
 import { recordSpend } from "@/lib/server/ai/gateway";
-import { buildCoachingUserContent, COACHING_SYSTEM_PROMPT } from "@/lib/server/ai/coachingPrompt";
+import { buildCoachingUserContent, COACHING_SYSTEM_PROMPT, SAFETY_RULES } from "@/lib/server/ai/coachingPrompt";
 import { LocalCoachingAi, MEDICAL, pickSources, type CoachingAiInput, type CoachingAiOutput, type CoachingAiProvider } from "@/lib/server/v1/coachingAi";
 
 const MODEL = "claude-haiku-5-5";
@@ -37,7 +37,7 @@ export class HaikuCoachingAi implements CoachingAiProvider {
         model: MODEL,
         max_tokens: MAX_TOKENS,
         ...LOW_EFFORT,
-        system: COACHING_SYSTEM_PROMPT,
+        system: `${SAFETY_RULES}\n\n${COACHING_SYSTEM_PROMPT}`,
         messages: [{ role: "user", content: buildCoachingUserContent(sent, picks) }],
       },
       { timeout: CALL_TIMEOUT_MS, maxRetries: 0 },
@@ -47,11 +47,11 @@ export class HaikuCoachingAi implements CoachingAiProvider {
 
     const match = textOf(response.content).match(/\{[\s\S]*\}/);
     if (!match) throw new Error("ai_invalid_json");
-    const parsed = JSON.parse(match[0]) as { text?: unknown; sourceIds?: unknown; usedPersonal?: unknown };
+    const parsed = JSON.parse(match[0]) as { text?: unknown; sourceIds?: unknown; usedPersonal?: unknown; risk?: unknown };
     const text = typeof parsed.text === "string" ? parsed.text.trim() : "";
     if (!text || text.length > MAX_REPLY_CHARS) throw new Error("ai_invalid_text");
     const allowed = new Set(picks.map((p) => p.id));
     const ids = Array.isArray(parsed.sourceIds) ? parsed.sourceIds.filter((x): x is string => typeof x === "string" && allowed.has(x)) : [];
-    return { text, sourceIds: [...new Set(ids)], ...(sent.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}) };
+    return { text, sourceIds: [...new Set(ids)], ...(sent.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}), ...(parsed.risk === true ? { risk: true } : {}) };
   }
 }

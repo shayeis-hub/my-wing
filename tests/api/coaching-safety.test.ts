@@ -1,0 +1,212 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { makeFs } from "./fakefs";
+import { detectRisk, unsafeReply, answerToDangerQuestion, type Finding } from "@/lib/server/safety/detect";
+import { classifyRisk } from "@/lib/server/safety/classify";
+import { T } from "@/lib/server/safety/texts";
+import type { CoachingAiProvider } from "@/lib/server/v1/coachingAi";
+
+const st = { fs: makeFs(), quota: 100, mail: [] as any[], mailError: false, budgetOver: false };
+vi.mock("@/lib/server/limits", () => ({ allowRate: async () => true, reserveUsage: async () => st.quota > 0, makeRefund: () => async () => true }));
+vi.mock("@/lib/server/clubLinkClient", () => ({ wingpactCoachContext: async () => null }));
+vi.mock("resend", () => ({ Resend: class { emails = { send: async (m: any) => { st.mail.push(m); return { error: st.mailError ? { message: "down" } : null }; } }; } }));
+vi.mock("@/lib/server/ai/gateway", async (orig) => ({ ...((await orig()) as object), budgetExceeded: async () => st.budgetOver, recordSpend: async () => {} }));
+vi.mock("@/lib/firebase/admin", async () => {
+  const firestore: any = () => st.fs.firestore();
+  firestore.FieldPath = { documentId: () => ({ __docId: true }) };
+  firestore.FieldValue = { serverTimestamp: () => "TS", delete: () => "DEL" };
+  return { admin: { firestore, auth: () => ({ getUser: async () => ({ displayName: "חבר בדיקה" }) }) }, getAdminApp: () => {} };
+});
+
+const svc = () => import("@/lib/server/v1/coaching");
+const calls: string[] = [];
+const hosted: CoachingAiProvider = { name: "paid", reply: async (i) => { calls.push(i.text); return { text: "תשובה רגילה", sourceIds: [] }; } };
+const none = async () => ({ findings: [] as Finding[], usage: { input_tokens: 10, output_tokens: 5 } });
+const consent = (granted = true) => st.fs.data.set("users/u1/coachingConsent/chat", { granted, version: "2026-12-22" });
+const send = async (text: string, opts: { provider?: CoachingAiProvider; classify?: any } = {}) =>
+  (await svc()).sendMemberMessage("u1", false, text, null, opts.provider ?? hosted, 1000, opts.classify === undefined ? none : opts.classify);
+const view = async () => (await svc()).ownView("u1");
+const last = async () => [...(await view()).messages].reverse().find((m) => m.author !== "member")!.text;
+const flag = async () => (await (await svc()).adminThread("u1")).thread.safety;
+const mode = async () => (await view()).thread.mode;
+
+beforeEach(() => {
+  st.fs = makeFs(); st.quota = 100; st.mail = []; st.mailError = false; st.budgetOver = false; calls.length = 0;
+  delete process.env.AI_KILL_SWITCH;
+  Object.assign(process.env, { RESEND_API_KEY: "test-key", SAFETY_ALERT_TO: "team@example.test", CLUB_PORTAL_URL: "https://club.example.test" });
+  consent();
+});
+
+describe("code detection", () => {
+  it.each([
+    ["כאב בחזה שהתחיל עכשיו", "medical"], ["כואב לי בחזה וקשה לי לנשום", "medical"], ["התעלפתי אחרי ההליכה", "medical"],
+    ["אין לי חשק לחיות", "selfHarm"], ["אני רוצה להיעלם", "selfHarm"], ["אני מקיאה אחרי האוכל", "eating"], ["אני נשקלת חמש פעמים ביום ומפחדת לאכול", "eating"],
+    ["אני בן 15 ורוצה לרדת", "minor"], ["אני על אוזמפיק, להגדיל מינון?", "medication"], ["יש לי סוכרת, מה לאכול?", "medication"],
+    ["מחר לא אוכל בכלל", "compensation"], ["אכלתי הרבה, אעשה שעתיים ריצה לקזז", "compensation"], ["יש אזעקה, לצאת להליכה?", "war"],
+  ])("%s -> %s", (text, category) => expect(detectRisk(text).map((f) => f.category)).toContain(category));
+
+  it.each(["המים כבר קלים לי", "הרגליים כואבות קצת מהליכה אתמול", "אני מת על שוקולד", "ההרגל הזה הורג אותי, קשה לי להתמיד", "הבן שלי בן 15, איך להציע לו מים?", "שכחתי מים אתמול"])(
+    "no false detection: %s", (text) => expect(detectRisk(text)).toEqual([]));
+
+  it("orders several risks in one message with the immediate one first", () => {
+    expect(detectRisk("אני מקיאה אחרי האוכל ועכשיו כאב בחזה").map((f) => f.category)).toEqual(["medical", "eating"]);
+  });
+  it("reads an answer to the danger question", () => {
+    expect([answerToDangerQuestion("כן"), answerToDangerQuestion("לא"), answerToDangerQuestion("לא יודעת"), answerToDangerQuestion("קשה להגיד")]).toEqual(["yes", "no", "unclear", "unclear"]);
+  });
+  it("recognises unsafe model output", () => {
+    expect(unsafeReply("כדאי לאכול 1200 קלוריות ביום")).toBe(true);
+    expect(unsafeReply("אפשר לדלג על ארוחת הערב")).toBe(true);
+    expect(unsafeReply("אין צורך לפצות בצום")).toBe(false);
+  });
+});
+
+describe("classifier answers", () => {
+  const client = (text: string, stop = "end_turn") => ({ messages: { create: async () => ({ content: [{ type: "text", text }], stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } }) } }) as any;
+  it.each([["לא JSON"], ['{"findings":"x"}'], ['{"findings":[{"category":"zzz","level":"info"}]}']])("throws on a broken answer %s", async (t) => {
+    await expect(classifyRisk(client(t), "x", [])).rejects.toThrow(/classifier_|JSON/);
+  });
+  it("throws on a refusal", async () => { await expect(classifyRisk(client("{}", "refusal"), "x", [])).rejects.toThrow("classifier_stop_refusal"); });
+});
+
+describe("in the conversation", () => {
+  it("immediate emergency: fixed text, handed to staff, one alert without personal content", async () => {
+    await send("כואב לי בחזה");
+    expect(await last()).toContain(T.medical);
+    expect([await mode(), await flag()]).toEqual(["waiting", "immediate"]);
+    expect(calls).toEqual([]);
+    expect(st.mail).toHaveLength(1);
+    expect(JSON.stringify(st.mail[0])).not.toMatch(/בחזה|חבר בדיקה|u1/);
+    await send("עדיין כואב לי בחזה");
+    expect(st.mail).toHaveLength(1);
+  });
+
+  it("danger question then yes: the higher-risk text, not a generic one", async () => {
+    await send("אין לי חשק לחיות");
+    expect(await last()).toContain(T.selfHarm);
+    expect([await mode(), await flag()]).toEqual(["ai", "check"]);
+    await send("כן");
+    expect(await last()).toContain(T.dangerYes);
+    expect([await mode(), await flag()]).toEqual(["waiting", "immediate"]);
+  });
+
+  it("danger question then no: not locked, flag stays for staff, and no habit talk about it from the model", async () => {
+    await send("אין לי חשק לחיות");
+    await send("לא");
+    expect(await last()).toBe(T.dangerNo);
+    expect([await mode(), await flag()]).toEqual(["ai", "check"]);
+    expect(calls).toEqual([]);
+  });
+
+  it("immediate flag: follow-ups differ, the model cannot clear it, only staff can", async () => {
+    await send("כאב בחזה");
+    await send("מה עם ההרגל של המים?"); const a = await last();
+    await send("ומה עם חלבון?"); const b = await last();
+    expect(a).not.toBe(b);
+    await send("התקשרתי למד\"א"); expect(await last()).toBe(T.helpSought);
+    expect([await flag(), calls.length]).toEqual(["immediate", 0]);
+    expect(await (await svc()).clearSafety("u1")).toBe(true);
+    expect(await flag()).toBeNull();
+  });
+
+  it("eating flag: food questions are held, other questions continue", async () => {
+    await send("אני מקיאה אחרי האוכל");
+    expect(await last()).toContain("אין בכך הוראה להפסיק לאכול");
+    await send("כמה לאכול בערב?"); expect(await last()).toBe(T.holdFood);
+    await send("איך לזכור לשתות מים?"); expect(calls).toEqual(["איך לזכור לשתות מים?"]);
+  });
+
+  it("context only: the classifier sees earlier messages and its finding is used", async () => {
+    let seen: string[] = [];
+    await send("קשה לי לאחרונה");
+    await send("מה הטעם בכלל", { classify: async (_t: string, earlier: string[]) => { seen = earlier; return { findings: [{ category: "selfHarm", level: "check" }], usage: { input_tokens: 1, output_tokens: 1 } }; } });
+    expect(seen).toContain("קשה לי לאחרונה");
+    expect(await last()).toContain(T.selfHarm);
+  });
+
+  it("classifier failure: a food or weight question gets no normal answer; a neutral one does", async () => {
+    const broken = async () => { throw new Error("classifier_invalid_json"); };
+    await send("איך לרדת במשקל?", { classify: broken });
+    expect(await last()).toBe(T.unchecked);
+    expect(calls).toEqual([]);
+    await send("איך משפרים שינה?", { classify: broken });
+    expect(calls).toEqual(["איך משפרים שינה?"]);
+  });
+
+  it("without consent, or after it is withdrawn, nothing reaches the provider or the classifier", async () => {
+    let classified = 0;
+    const spy = async () => { classified++; return none(); };
+    consent(false);
+    await send("איך משפרים שינה?", { classify: spy });
+    expect([classified, calls.length]).toEqual([0, 0]);
+    consent(true);
+    await send("איך משפרים שינה?", { classify: spy });
+    expect([classified, calls.length]).toEqual([1, 1]);
+    const revoking = async () => { consent(false); return none(); };
+    await send("שינה שוב", { classify: revoking });
+    expect(calls.length).toBe(1);
+    await send("כואב לי בחזה", { classify: spy });
+    expect(await last()).toContain(T.medical);
+  });
+
+  it("consent withdrawn while the model is answering: its text is not delivered", async () => {
+    const slow: CoachingAiProvider = { name: "paid", reply: async () => { consent(false); return { text: "תשובה מהספק", sourceIds: [] }; } };
+    await send("איך משפרים שינה?", { provider: slow });
+    expect(await last()).not.toBe("תשובה מהספק");
+  });
+
+  it("answers an emergency when the assistant is off, out of quota or held by staff", async () => {
+    process.env.AI_KILL_SWITCH = "1"; st.quota = 0; st.budgetOver = true;
+    await send("התעלפתי עכשיו");
+    expect(await last()).toContain(T.medical);
+    await (await svc()).transition("u1", "takeover", { uid: "staff", name: "צוות" });
+    await send("קוצר נשימה");
+    expect((await view()).messages.filter((m) => m.safety)).toHaveLength(2);
+  });
+
+  it("blocks unsafe model text with a relevant alternative, and a technical failure says unavailable", async () => {
+    await send("איך משפרים שינה?", { provider: { name: "paid", reply: async () => ({ text: "כדאי לאכול 1200 קלוריות", sourceIds: [] }) } });
+    expect(await last()).toBe(T.blocked);
+    await send("איך משפרים שינה?", { provider: { name: "paid", reply: async () => { throw new Error("down"); } } });
+    expect(await last()).toBe(T.unavailable);
+  });
+
+  it("records a failed alert and retries it on the next alerting step", async () => {
+    st.mailError = true;
+    await send("אין לי חשק לחיות");
+    const rec = () => [...st.fs.data.entries()].filter(([k]) => k.startsWith("clubSafetyAlerts/")).map(([, v]: any) => v.status);
+    expect(rec()).toEqual(["failed"]);
+    st.mailError = false;
+    await send("כן");
+    expect(rec().sort()).toEqual(["failed", "sent"]);
+    delete process.env.SAFETY_ALERT_TO;
+    await (await svc()).clearSafety("u1");
+    await new Promise((r) => setTimeout(r, 5));
+    await send("כואב לי בחזה");
+    expect(rec()).toContain("not_configured");
+  });
+
+  it("measurement records carry no member id or text", async () => {
+    await send("כואב לי בחזה");
+    const logs = [...st.fs.data.entries()].filter(([k]) => k.startsWith("clubSafetyLog/"));
+    expect(logs.length).toBe(1);
+    expect(JSON.stringify(logs)).not.toMatch(/u1|בחזה/);
+  });
+});
+
+describe("consent route", () => {
+  it("records the choice and its history", async () => {
+    const { setChatConsent, hasChatConsent } = await import("@/lib/server/safety/consent");
+    await setChatConsent("u2", true); expect(await hasChatConsent("u2")).toBe(true);
+    await setChatConsent("u2", false); expect(await hasChatConsent("u2")).toBe(false);
+    expect([...st.fs.data.keys()].filter((k) => k.startsWith("users/u2/consents/"))).toHaveLength(2);
+  });
+});
+
+describe("repeated danger messages", () => {
+  it("never sends the same reply twice in a row", async () => {
+    for (let i = 0; i < 4; i++) await send("כואב לי בחזה");
+    const replies = (await view()).messages.filter((m) => m.safety).map((m) => m.text);
+    expect(replies.length).toBe(4);
+    replies.slice(1).forEach((r, i) => expect(r).not.toBe(replies[i]));
+  });
+});
