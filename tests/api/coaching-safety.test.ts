@@ -227,10 +227,17 @@ describe("success reports", () => {
     await send("מילאתי חצי צלחת בירקות", { provider: { name: "paid", reply: async () => ({ text: "כל הכבוד, זה צעד מצוין.", sourceIds: [], risk: true }) } });
     expect(await last()).toBe("כל הכבוד, זה צעד מצוין.");
   });
-  it("asks the model to praise and encourage, in neutral wording", async () => {
-    const { COACHING_SYSTEM_PROMPT } = await import("@/lib/server/ai/coachingPrompt");
-    expect(COACHING_SYSTEM_PROMPT).toContain("כל הכבוד");
-    expect(COACHING_SYSTEM_PROMPT).toContain("בסתמי");
+  it("asks the model to coach: specific, not formulaic, neutral, with the method and the safety rules untouched", async () => {
+    const { COACHING_SYSTEM_PROMPT: p, SAFETY_RULES } = await import("@/lib/server/ai/coachingPrompt");
+    for (const s of ["מאמן אישי", "הרצפה היציבה", "לא מפספסים פעמיים", "ספציפי לפעולה", "לא חוזרים על ביטויים קבועים", "ביצוע אחד אינו הרגל מבוסס", "בסתמי"]) expect(p).toContain(s);
+    expect(SAFETY_RULES).toContain("אין לתת יעדי קלוריות");
+  });
+  it("hands the model the earlier replies, so it can vary its openings", async () => {
+    let seen: { role: string; text: string }[] = [];
+    const provider = { name: "paid", reply: async (i: { history: { role: string; text: string }[] }) => { seen = i.history; return { text: "נהדר, ככה זה נבנה.", sourceIds: [] }; } };
+    await send("שתיתי מים לפני הצהריים", { provider });
+    await send("ושוב לפני הערב", { provider });
+    expect(seen.map((h) => h.text)).toContain("נהדר, ככה זה נבנה.");
   });
 });
 
