@@ -173,7 +173,10 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     const used = stillAllowed ? picked.provider : new LocalCoachingAi();
     out = await withTimeout(used.reply({ text, history, sources, ...(personal && stillAllowed ? { personal } : {}) }), timeoutMs);
     if (used.name !== "local" && !(await hasChatConsent(uid))) { out = await new LocalCoachingAi().reply({ text, history, sources }); gotPersonal = false; }
-    if (out.risk || unsafeReply(out.text)) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
+    // The model's own risk flag is only measured: on its own it replaced ordinary success reports with a refusal.
+    const blocked = unsafeReply(out.text);
+    if (blocked || out.risk) void logSafety({ outputBlocked: blocked, modelRisk: !!out.risk });
+    if (blocked) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
   } catch {
     await refund();
     await systemNote("e_" + id, T.unavailable);

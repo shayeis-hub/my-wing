@@ -221,3 +221,15 @@ describe("context after staff removed a flag", () => {
     expect(await last()).toBe("תשובה רגילה");
   });
 });
+
+describe("success reports", () => {
+  it("keeps the model's encouragement even when it raised its own risk flag", async () => {
+    await send("מילאתי חצי צלחת בירקות", { provider: { name: "paid", reply: async () => ({ text: "כל הכבוד, זה צעד מצוין.", sourceIds: [], risk: true }) } });
+    expect(await last()).toBe("כל הכבוד, זה צעד מצוין.");
+  });
+  it("asks the model to praise and encourage, in neutral wording", async () => {
+    const { COACHING_SYSTEM_PROMPT } = await import("@/lib/server/ai/coachingPrompt");
+    expect(COACHING_SYSTEM_PROMPT).toContain("כל הכבוד");
+    expect(COACHING_SYSTEM_PROMPT).toContain("בסתמי");
+  });
+});
