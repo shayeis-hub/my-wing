@@ -210,3 +210,14 @@ describe("repeated danger messages", () => {
     replies.slice(1).forEach((r, i) => expect(r).not.toBe(replies[i]));
   });
 });
+
+describe("context after staff removed a flag", () => {
+  it("does not hand the classifier the messages that were already handled", async () => {
+    await send("אני מקיאה אחרי האוכל");
+    await (await svc()).clearSafety("u1");
+    let seen: string[] = ["x"];
+    await send("אני מצליח לשתות לפני כל ארוחה", { classify: async (_t: string, earlier: string[]) => { seen = earlier; return none(); } });
+    expect(seen).toEqual([]);
+    expect(await last()).toBe("תשובה רגילה");
+  });
+});

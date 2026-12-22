@@ -35,7 +35,7 @@ export const msgRef = (uid: string, id: string) => { getAdminApp(); return admin
 export const msgCol = (uid: string) => { getAdminApp(); return admin.firestore().collection(`users/${uid}/coachingMessages`); };
 export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestore().doc(`clubCoaching/${uid}`); };
 
-export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null };
+export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
 export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean };
@@ -116,13 +116,13 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     const name = await displayName(uid);
     writeMsg(tx, uid, t, id, { author: "member", text }, at);
     writeMirror(tx, uid, t, prev, { displayName: name, lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
-    return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null };
+    return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null, clearedSeq: t.safetyClearedSeq ?? 0 };
   });
   if (started.replay) return { replay: true, aiDelivered: false };
   // Safety runs before the mode, quota, rate and budget checks: an emergency is answered even when the assistant is off.
   const t0 = Date.now();
   const consent = await hasChatConsent(uid);
-  const earlier = consent ? (await listMessages(uid)).filter((m) => m.author === "member" && m.id !== id).slice(-6).map((m) => m.text) : [];
+  const earlier = consent ? (await listMessages(uid)).filter((m) => m.author === "member" && m.id !== id && m.seq > started.clearedSeq).slice(-6).map((m) => m.text) : [];
   const risk = await checkRisk(text, earlier, classify, consent);
   const danger = risk.findings.some((f) => f.level === "immediate");
   const relevant = started.mode === "ai" || danger || (started.mode === "waiting" && (!!started.safety || risk.findings.length > 0));
@@ -222,7 +222,7 @@ export async function clearSafety(uid: string): Promise<boolean> {
     const t = ts.data() as Thread;
     if (!t.safety) return false;
     const prev = await readMirror(tx, uid);
-    t.safety = null; t.updatedAt = nowIso();
+    t.safety = null; t.safetyClearedSeq = t.seq; t.updatedAt = nowIso();
     tx.set(threadRef(uid), t);
     writeMirror(tx, uid, t, prev, {});
     return true;
@@ -252,7 +252,7 @@ export async function transition(uid: string, action: Transition, actor: { uid: 
       if (t.mode === "human") { if (t.assignedTo === actor!.uid) changed = false; else return { ok: false as const, code: "already_taken" as const }; }
       else { t.mode = "human"; t.assignedTo = actor!.uid; t.assignedName = actor!.name ?? "הצוות"; bump(); sys(actor!.name ? `השיחה הועברה לטיפול ${actor!.name} מהצוות.` : "השיחה הועברה לטיפול הצוות."); }
     } else if (action === "release") {
-      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; t.safety = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
+      if (t.mode === "human") { t.mode = "ai"; t.assignedTo = null; t.assignedName = null; t.requestedAt = null; if (t.safety) t.safetyClearedSeq = t.seq; t.safety = null; bump(); sys("השיחה חזרה לעוזר התוכן."); }
       else changed = false;
     }
     if (changed) { tx.set(threadRef(uid), t); writeMirror(tx, uid, t, prev, action === "release" || action === "cancel_human" ? { awaitingStaff: false } : action === "request_human" ? { awaitingStaff: true } : {}); }
