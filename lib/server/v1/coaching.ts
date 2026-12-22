@@ -6,7 +6,7 @@ import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, t
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
 import { loadPersonalContext } from "@/lib/server/ai/personalContext";
 import { chooseCoachingAi } from "@/lib/server/ai/providers";
-import { aiLimits, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
+import { aiLimits, dailyLimit, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
 import { T } from "@/lib/server/safety/texts";
 import { unsafeReply } from "@/lib/server/safety/detect";
@@ -154,7 +154,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     await systemNote("q_" + id, "הגעתם למכסת ההודעות למלווה לחודש. אפשר לבקש מענה מהצוות, והוא אינו מוגבל.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
   }
-  if (!(await reserveUsage(uid, date, "clubCoachAi", 1, limits.day))) {
+  if (!(await reserveUsage(uid, date, "clubCoachAi", 1, dailyLimit(uid)))) {
     await releaseMonthly(uid, month);
     await systemNote("q_" + id, "הגעת למגבלת ההודעות היומית של המלווה האישי. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.");
     return { replay: false, aiDelivered: false, aiSkipped: "quota" };
