@@ -3,6 +3,8 @@ import { makeFs } from "./fakefs";
 import { COACH_KNOWLEDGE } from "@/lib/server/ai/coachKnowledge";
 import { COACHING_SYSTEM_PROMPT, SAFETY_RULES } from "@/lib/server/ai/coachingPrompt";
 import { HaikuCoachingAi } from "@/lib/server/ai/haikuCoachingAi";
+import { FallbackCoachingAi } from "@/lib/server/ai/providers";
+import { LocalCoachingAi } from "@/lib/server/v1/coachingAi";
 
 const st = { fs: makeFs() };
 vi.mock("@/lib/server/limits", () => ({ allowRate: async () => true, reserveUsage: async () => true, makeRefund: () => async () => true }));
@@ -67,6 +69,22 @@ describe("a failed reply", () => {
     const note = (list: { author: string; diag?: string }[]) => list.find((m) => m.author === "system")!;
     expect(note((await (await svc()).adminThread("u1")).messages).diag).toContain("ai_stop_max_tokens · model");
     expect(note((await (await svc()).ownView("u1")).messages).diag).toBeUndefined();
+  });
+});
+
+describe("a failure absorbed by the fallback provider (the path the deployed server uses)", () => {
+  it("is logged and kept on the reply for staff only", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = { messages: { create: vi.fn().mockRejectedValue(Object.assign(new Error("boom"), { status: 529 })) } };
+    const provider = new FallbackCoachingAi(new HaikuCoachingAi(failing as any), new LocalCoachingAi());
+    await (await svc()).sendMemberMessage("u1", false, "שוב שכחתי", null, provider, 5000, null);
+    expect((await lastReply()).diag).toBeUndefined();
+    const staffView = (await (await svc()).adminThread("u1")).messages.at(-1)!;
+    expect(staffView.author).toBe("ai");
+    expect(staffView.diag).toContain("model");
+    expect(staffView.diag).toContain("529");
+    expect(log.mock.calls.some((c) => c[0] === "coach reply failed")).toBe(true);
+    log.mockRestore();
   });
 });
 

@@ -6,6 +6,7 @@ import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, t
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
 import { loadPersonalContext } from "@/lib/server/ai/personalContext";
 import { chooseCoachingAi } from "@/lib/server/ai/providers";
+import { logReplyFailure } from "@/lib/server/ai/replyFailure";
 import { aiLimits, dailyLimit, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
 import { T } from "@/lib/server/safety/texts";
@@ -146,14 +147,6 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
 }
 
 export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; safety?: boolean; aiDegraded?: Exclude<Degraded, null> };
-/** Why a reply fell back to the fixed text. Codes only: never member ids, message text or model output. */
-function logReplyFailure(e: unknown, stage: string, ms: number): string {
-  const err = e as { name?: unknown; message?: unknown; status?: unknown; constructor?: { name?: string } };
-  const message = typeof err?.message === "string" ? err.message : "";
-  const reason = /^ai_[a-z_]+$/.test(message) ? message : err?.constructor?.name ?? "unknown";
-  console.error("coach reply failed", JSON.stringify({ reason, stage, ms, ...(typeof err?.status === "number" ? { status: err.status } : {}) }));
-  return `${reason} · ${stage} · ${ms}ms${typeof err?.status === "number" ? ` · ${err.status}` : ""}`;
-}
 const REFERS = /רופא|איש מקצוע|ייעוץ רפואי|רוקח/;
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
 export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS, classify: Classify | null = defaultClassifier()): Promise<SendResult> {
@@ -236,7 +229,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     // The model's own risk flag is only measured: on its own it replaced ordinary success reports with a refusal.
     const blocked = unsafeReply(out.text);
     if (blocked || out.risk) void logSafety({ outputBlocked: blocked, modelRisk: !!out.risk });
-    if (blocked) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
+    if (blocked) { out = { text: T.blocked, sourceIds: [], ...(out.diag ? { diag: out.diag } : {}) }; gotPersonal = false; }
     else if (risk.referral && !REFERS.test(out.text)) out = { ...out, text: `${out.text}\n\n${T.referral}` };
   } catch (e) {
     const diag = logReplyFailure(e, stage, Date.now() - startedAt);
@@ -252,7 +245,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (t.mode !== "ai" || t.epoch !== started.epoch) return false; // staff took over (or the member asked for a human) meanwhile
     const prev = await readMirror(tx, uid);
     const now = nowIso();
-    writeMsg(tx, uid, t, aid, { author: "ai", text: out.text, sourceIds: out.sourceIds, contextUsed: gotPersonal && out.usedPersonal === true }, now);
+    writeMsg(tx, uid, t, aid, { author: "ai", text: out.text, sourceIds: out.sourceIds, contextUsed: gotPersonal && out.usedPersonal === true, ...(out.diag ? { diag: out.diag } : {}) }, now);
     writeMirror(tx, uid, t, prev, { lastMessageAt: now });
     return true;
   });
