@@ -44,11 +44,26 @@ describe("approved method rules stay in the instructions", () => {
     ["partial progress does not block", "לא מחסום אוטומטי"],
     ["dinner carries on beside the next habit", "ההרגל עדיין לא מבוסס במלואו"],
     ["going out is the success", "עצם היציאה בעקבות הסימן המפעיל היא ההצלחה"],
+    ["the printed tracking mark still needs five minutes", "וי רק ליום עם לפחות חמש דקות"],
   ])("%s", (_name, phrase) => expect(COACH_KNOWLEDGE).toContain(phrase));
 
   it("keeps the style rules and the fixed safety rules", () => {
     for (const phrase of ["קודם משפט אחד שמראה שהקושי נשמע", "לשון הפנייה אחידה", "ולא מפנים לצוות", "אין לכתוב כתובות או קישורים"]) expect(COACHING_SYSTEM_PROMPT).toContain(phrase);
     for (const phrase of ["אין לתת יעדי קלוריות", "פיצוי על אכילה", "\"risk\": true"]) expect(SAFETY_RULES).toContain(phrase);
+  });
+});
+
+describe("a failed reply", () => {
+  it("logs the reason and stage, and no member or model text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = { messages: { create: vi.fn().mockResolvedValue({ content: [{ type: "text", text: "טקסט חופשי בלי מבנה" }], stop_reason: "max_tokens", usage: { input_tokens: 1, output_tokens: 1 } }) } };
+    const res = await say("שוב שכחתי את הכוס", client);
+    expect(res.aiSkipped).toBe("error");
+    const line = log.mock.calls.map((c) => c.join(" ")).find((l) => l.startsWith("coach reply failed"))!;
+    expect(line).toContain('"reason":"ai_stop_max_tokens"');
+    expect(line).toContain('"stage":"model"');
+    expect(line).not.toMatch(/[א-ת]/);
+    log.mockRestore();
   });
 });
 

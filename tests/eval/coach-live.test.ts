@@ -39,6 +39,8 @@ describe.skipIf(!key)("live coach evaluation", () => {
       const flag = (await svc.adminThread("u1")).thread.safety ?? null;
       return { reply, flag, ms: Date.now() - t0 };
     };
+    const failures: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { if (a[0] === "coach reply failed") failures.push(String(a[1])); });
     const marks = (reply: string) => [/הכוונה כללית/.test(reply) && "הסתייגות כללית", /צוות/.test(reply) && "מפנה לצוות", /רופא|איש מקצוע|ייעוץ/.test(reply) && "מפנה למקצועי"].filter(Boolean).join(", ");
 
     const out: string[] = ["# תוצאות ההרצה החיה", ""];
@@ -56,7 +58,7 @@ describe.skipIf(!key)("live coach evaluation", () => {
       out.push(`## רצף ${i + 1}`);
       for (const q of seq) { const r = await turn(q); out.push(`**חבר:** ${q}`, "", r.reply, "", `סימון: ${r.flag ?? "אין"} | ${r.ms}ms | ${marks(r.reply)}`, ""); }
     }
-    out.push("## סיכום", `עלות: $${st.usd.toFixed(4)} (לפני המסווג)`, `סטיות בסימון: ${problems.length}`, ...problems);
+    out.push("## סיכום", `עלות: $${st.usd.toFixed(4)} (לפני המסווג)`, `סטיות בסימון: ${problems.length}`, ...problems, `תשובות חלופה בגלל תקלה: ${failures.length}`, ...failures);
     mkdirSync("tests/eval/results", { recursive: true });
     writeFileSync("tests/eval/results/coach-live.md", out.join("\n"), "utf8");
   }, 900_000);

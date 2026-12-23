@@ -145,6 +145,13 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
 }
 
 export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; safety?: boolean; aiDegraded?: Exclude<Degraded, null> };
+/** Why a reply fell back to the fixed text. Codes only: never member ids, message text or model output. */
+function logReplyFailure(e: unknown, stage: string, ms: number): void {
+  const err = e as { name?: unknown; message?: unknown; status?: unknown; constructor?: { name?: string } };
+  const message = typeof err?.message === "string" ? err.message : "";
+  const reason = /^ai_[a-z_]+$/.test(message) ? message : err?.constructor?.name ?? "unknown";
+  console.error("coach reply failed", JSON.stringify({ reason, stage, ms, ...(typeof err?.status === "number" ? { status: err.status } : {}) }));
+}
 const REFERS = /רופא|איש מקצוע|ייעוץ רפואי|רוקח/;
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
 export async function sendMemberMessage(uid: string, adminFlag: boolean, text: string, clientId: string | null, provider: CoachingAiProvider = chooseCoachingAi(), timeoutMs = AI_TIMEOUT_MS, classify: Classify | null = defaultClassifier()): Promise<SendResult> {
@@ -209,22 +216,28 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   let out;
   let gotPersonal = false;
   let degraded: Degraded = null;
+  let stage = "setup";
+  const startedAt = Date.now();
   try {
     const picked = await pickProvider(consent ? provider : new LocalCoachingAi(), new LocalCoachingAi());
     degraded = picked.degraded;
+    stage = "load";
     const [sources, hist, personal] = await Promise.all([sourcesFor(uid, adminFlag), listMessages(uid, CONTEXT_SIZE), picked.provider.name === "local" ? null : loadPersonalContext(uid)]);
     const history = hist.filter((m) => m.author === "member" || m.author === "ai").slice(-10).map((m) => ({ role: m.author === "ai" ? ("assistant" as const) : ("member" as const), text: m.text }));
     gotPersonal = !!personal;
     const stillAllowed = picked.provider.name === "local" || (await hasChatConsent(uid));
     const used = stillAllowed ? picked.provider : new LocalCoachingAi();
+    stage = "model";
     out = await withTimeout(used.reply({ text, history, sources, ...(risk.referral ? { referral: true } : {}), ...(personal && stillAllowed ? { personal } : {}) }), timeoutMs);
     if (used.name !== "local" && !(await hasChatConsent(uid))) { out = await new LocalCoachingAi().reply({ text, history, sources }); gotPersonal = false; }
+    stage = "check";
     // The model's own risk flag is only measured: on its own it replaced ordinary success reports with a refusal.
     const blocked = unsafeReply(out.text);
     if (blocked || out.risk) void logSafety({ outputBlocked: blocked, modelRisk: !!out.risk });
     if (blocked) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
     else if (risk.referral && !REFERS.test(out.text)) out = { ...out, text: `${out.text}\n\n${T.referral}` };
-  } catch {
+  } catch (e) {
+    logReplyFailure(e, stage, Date.now() - startedAt);
     await refund();
     await systemNote("e_" + id, risk.referral ? T.medicalRoutine : T.unavailable);
     return { replay: false, aiDelivered: false, aiSkipped: "error" };
