@@ -64,6 +64,9 @@ describe("a failed reply", () => {
     expect(line).toContain('"stage":"model"');
     expect(line).not.toMatch(/[א-ת]/);
     log.mockRestore();
+    const note = (list: { author: string; diag?: string }[]) => list.find((m) => m.author === "system")!;
+    expect(note((await (await svc()).adminThread("u1")).messages).diag).toContain("ai_stop_max_tokens · model");
+    expect(note((await (await svc()).ownView("u1")).messages).diag).toBeUndefined();
   });
 });
 

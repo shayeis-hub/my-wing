@@ -45,7 +45,7 @@ export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestor
 export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number; askedMedical?: boolean; safetyClearedBy?: string; safetyClearedAt?: string };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
-export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; links?: SourceLink[]; contextUsed?: boolean; safety?: boolean };
+export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; links?: SourceLink[]; contextUsed?: boolean; safety?: boolean; diag?: string };
 export type SourceLink = { id: string; title: string; kind: string };
 
 export function parseText(v: unknown): string | null {
@@ -56,7 +56,8 @@ export function parseText(v: unknown): string | null {
 export const cid = (uid: string, key: string) => "c_" + createHash("sha256").update(uid + ":" + key).digest("hex").slice(0, 24);
 export const validClientId = (k: unknown): k is string => typeof k === "string" && /^[\w-]{8,64}$/.test(k);
 
-const pub = (id: string, d: any): Msg => ({ id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}), ...(d.safety ? { safety: true } : {}) });
+/** `staff` adds the failure code of a fixed fallback reply; a member never receives it. */
+const pub = (id: string, d: any, staff = false): Msg => ({ ...(staff && d.diag ? { diag: d.diag } : {}), id, seq: d.seq, author: d.author, text: d.text, at: d.at, ...(d.by ? { by: d.by } : {}), ...(d.sourceIds ? { sourceIds: d.sourceIds } : {}), ...(d.contextUsed ? { contextUsed: true } : {}), ...(d.safety ? { safety: true } : {}) });
 /** What the member is told about an open flag, without its category: only safety replies, or food guidance paused. */
 const safetyReview = (t: Thread): "safety" | "food" | null => (!t.safety ? null : t.safety.level === "immediate" || t.safety.categories.includes("selfHarm") ? "safety" : "food");
 const threadPub = (t: Thread) => ({ safetyReview: safetyReview(t), mode: t.mode, requestedAt: t.requestedAt, assignedName: t.assignedName, updatedAt: t.updatedAt });
@@ -65,23 +66,23 @@ async function readThread(uid: string): Promise<Thread> {
   const s = await threadRef(uid).get();
   return s.exists ? (s.data() as Thread) : fresh(nowIso());
 }
-export async function listMessages(uid: string, limit = PAGE_SIZE): Promise<Msg[]> {
+export async function listMessages(uid: string, limit = PAGE_SIZE, staff = false): Promise<Msg[]> {
   const s = await msgCol(uid).orderBy("seq", "desc").limit(limit).get();
-  return s.docs.map((d) => pub(d.id, d.data())).reverse();
+  return s.docs.map((d) => pub(d.id, d.data(), staff)).reverse();
 }
 /** Reads only what the cursor asks for. When nothing is newer than `after`, no message document is read at all. */
-async function messagesFor(uid: string, t: Thread, cur: MsgCursor) {
+async function messagesFor(uid: string, t: Thread, cur: MsgCursor, staff = false) {
   if (cur.after !== undefined) {
     if (t.seq <= cur.after) return { messages: [] as Msg[], partial: true };
     const s = await msgCol(uid).where("seq", ">", cur.after).orderBy("seq", "asc").limit(HISTORY_LIMIT).get();
-    return { messages: s.docs.map((d) => pub(d.id, d.data())), partial: true };
+    return { messages: s.docs.map((d) => pub(d.id, d.data(), staff)), partial: true };
   }
   if (cur.before !== undefined) {
     const s = await msgCol(uid).where("seq", "<", cur.before).orderBy("seq", "desc").limit(PAGE_SIZE).get();
-    const messages = s.docs.map((d) => pub(d.id, d.data())).reverse();
+    const messages = s.docs.map((d) => pub(d.id, d.data(), staff)).reverse();
     return { messages, partial: true, hasMore: messages.length === PAGE_SIZE && messages[0].seq > 1 };
   }
-  const messages = await listMessages(uid);
+  const messages = await listMessages(uid, PAGE_SIZE, staff);
   return { messages, partial: false, hasMore: messages.length === PAGE_SIZE && messages[0].seq > 1 };
 }
 /** Turns stored source ids into openable items, checked now: an item since unpublished or no longer permitted gets no link. */
@@ -110,9 +111,9 @@ export async function ownView(uid: string, cur: MsgCursor = {}) {
 
 type Tx = FirebaseFirestore.Transaction;
 /** Writes one message and updates thread + staff mirror inside the caller's transaction. */
-function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean }, at: string, mirrorExtra: Record<string, unknown> = {}) {
+function writeMsg(tx: Tx, uid: string, t: Thread, id: string, m: { author: Author; text: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean; diag?: string }, at: string, mirrorExtra: Record<string, unknown> = {}) {
   t.seq += 1; t.updatedAt = at;
-  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}), ...(m.contextUsed ? { contextUsed: true } : {}), ...(m.safety ? { safety: true } : {}) });
+  tx.set(msgRef(uid, id), { seq: t.seq, author: m.author, text: m.text, at, ...(m.by ? { by: m.by } : {}), ...(m.sourceIds ? { sourceIds: m.sourceIds } : {}), ...(m.contextUsed ? { contextUsed: true } : {}), ...(m.safety ? { safety: true } : {}), ...(m.diag ? { diag: m.diag } : {}) });
   tx.set(threadRef(uid), t);
   return t;
 }
@@ -146,11 +147,12 @@ async function sourcesFor(uid: string, adminFlag: boolean): Promise<CoachingSour
 
 export type SendResult = { replay: boolean; aiDelivered: boolean; aiSkipped?: "mode" | "quota" | "error" | "superseded" | "handoff"; safety?: boolean; aiDegraded?: Exclude<Degraded, null> };
 /** Why a reply fell back to the fixed text. Codes only: never member ids, message text or model output. */
-function logReplyFailure(e: unknown, stage: string, ms: number): void {
+function logReplyFailure(e: unknown, stage: string, ms: number): string {
   const err = e as { name?: unknown; message?: unknown; status?: unknown; constructor?: { name?: string } };
   const message = typeof err?.message === "string" ? err.message : "";
   const reason = /^ai_[a-z_]+$/.test(message) ? message : err?.constructor?.name ?? "unknown";
   console.error("coach reply failed", JSON.stringify({ reason, stage, ms, ...(typeof err?.status === "number" ? { status: err.status } : {}) }));
+  return `${reason} · ${stage} · ${ms}ms${typeof err?.status === "number" ? ` · ${err.status}` : ""}`;
 }
 const REFERS = /רופא|איש מקצוע|ייעוץ רפואי|רוקח/;
 /** Member sends a message. In AI mode the provider answers (once, only if the thread is still in AI mode when it finishes). */
@@ -181,7 +183,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   const decision = relevant ? decide({ text, findings: risk.findings, prior: started.safety, checked: risk.checked, now: at, askedMedical: started.askedMedical }) : null;
   void logSafety({ categories: risk.findings.map((f) => f.category), layer: risk.layer, level: decision?.state?.level ?? null, failure: risk.failure, latencyMs: Date.now() - t0, costUsd: risk.costUsd, path: !decision?.reply ? "assistant" : risk.findings.length ? "fixed_" + risk.layer : "fixed_flag", referral: risk.referral });
   if (decision?.reply) {
-    await sendSafetyReply(uid, "sf_" + id, decision);
+    await sendSafetyReply(uid, "sf_" + id, decision, decision.reply === T.unchecked && risk.failure ? `classifier: ${risk.failure}` : undefined);
     if (wantsHuman(text)) await transition(uid, "request_human", null);
     return { replay: false, aiDelivered: true, safety: true };
   }
@@ -193,11 +195,11 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   }
 
   const date = dayKey();
-  const systemNote = async (key: string, body: string) => {
+  const systemNote = async (key: string, body: string, diag?: string) => {
     await db.runTransaction(async (tx) => {
       const ex = await tx.get(msgRef(uid, key)); if (ex.exists) return;
       const ts = await tx.get(threadRef(uid)); const t = ts.exists ? (ts.data() as Thread) : fresh(nowIso());
-      writeMsg(tx, uid, t, key, { author: "system", text: body }, nowIso());
+      writeMsg(tx, uid, t, key, { author: "system", text: body, ...(diag ? { diag } : {}) }, nowIso());
     });
   };
   const limits = aiLimits();
@@ -237,9 +239,9 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (blocked) { out = { text: T.blocked, sourceIds: [] }; gotPersonal = false; }
     else if (risk.referral && !REFERS.test(out.text)) out = { ...out, text: `${out.text}\n\n${T.referral}` };
   } catch (e) {
-    logReplyFailure(e, stage, Date.now() - startedAt);
+    const diag = logReplyFailure(e, stage, Date.now() - startedAt);
     await refund();
-    await systemNote("e_" + id, risk.referral ? T.medicalRoutine : T.unavailable);
+    await systemNote("e_" + id, risk.referral ? T.medicalRoutine : T.unavailable, diag);
     return { replay: false, aiDelivered: false, aiSkipped: "error" };
   }
   const delivered = await db.runTransaction(async (tx) => {
@@ -259,7 +261,7 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
 }
 
 /** Stores a fixed safety reply and the flag. Immediate danger also hands the conversation to staff. */
-async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | null; state: SafetyState | null; alert: boolean; escalate: boolean; frame?: boolean; askedMedical?: boolean }) {
+async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | null; state: SafetyState | null; alert: boolean; escalate: boolean; frame?: boolean; askedMedical?: boolean }, diag?: string) {
   const db = admin.firestore();
   const flagged = d.alert || d.escalate;
   await db.runTransaction(async (tx) => {
@@ -271,7 +273,7 @@ async function sendSafetyReply(uid: string, msgId: string, d: { reply: string | 
     if (d.state) t.safety = d.state;
     t.askedMedical = !!d.askedMedical;
     if (d.escalate && t.mode === "ai") { t.mode = "waiting"; t.requestedAt = at; t.epoch += 1; }
-    writeMsg(tx, uid, t, msgId, { author: "ai", text: flagged ? `${d.reply}\n\n${T.staffFlagged}` : d.reply!, safety: !!d.frame }, at);
+    writeMsg(tx, uid, t, msgId, { author: "ai", text: flagged ? `${d.reply}\n\n${T.staffFlagged}` : d.reply!, safety: !!d.frame, ...(diag ? { diag } : {}) }, at);
     writeMirror(tx, uid, t, prev, { lastMessageAt: at, ...(d.state ? { awaitingStaff: true } : {}) });
   });
   if (d.alert && d.state) await alertStaff(`${uid}_${Date.parse(d.state.since)}_${d.state.level}`).catch((e) => console.error("safety alert error", e instanceof Error ? e.message : "unknown"));
@@ -365,12 +367,12 @@ export async function adminList(since?: string) {
 const adminView = (uid: string, t: Thread, viewer?: string) => ({ ...threadPub(t), assignedToMe: !!viewer && t.assignedTo === viewer, safety: t.safety?.level ?? null, safetyCategories: t.safety?.categories ?? [] });
 export async function adminThread(uid: string, viewer?: string) {
   const [t, name] = await Promise.all([readThread(uid), displayName(uid)]);
-  return { uid, displayName: name, thread: adminView(uid, t, viewer), ...(await messagesFor(uid, t, {})) };
+  return { uid, displayName: name, thread: adminView(uid, t, viewer), ...(await messagesFor(uid, t, {}, true)) };
 }
 /** Poll or older page of one conversation: the name is already on the screen, so it is not read again. Null when there is no conversation. */
 export async function adminThreadPage(uid: string, viewer: string, cur: MsgCursor) {
   const s = await threadRef(uid).get();
   if (!s.exists) return null;
   const t = s.data() as Thread;
-  return { uid, thread: adminView(uid, t, viewer), ...(await messagesFor(uid, t, cur)) };
+  return { uid, thread: adminView(uid, t, viewer), ...(await messagesFor(uid, t, cur, true)) };
 }
