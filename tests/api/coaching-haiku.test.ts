@@ -19,18 +19,17 @@ const clientOf = (res: unknown) => { const create = vi.fn().mockResolvedValue(re
 const input = (text: string) => ({ text, history: [{ role: "member" as const, text: "שלום" }], sources });
 
 describe("HaikuCoachingAi", () => {
-  it("asks Haiku 5.5 with low effort and no sampling or thinking overrides, and returns the validated reply", async () => {
+  it("asks Haiku 5.5 with thinking off, a fixed reply schema and no sampling overrides, and returns the validated reply", async () => {
     const { create, client } = clientOf(reply('{"text":"כדאי לקרוא את שינה טובה בערב.","sourceIds":["c1","zzz","c1"]}'));
     const record = vi.fn().mockResolvedValue(undefined);
     const out = await new HaikuCoachingAi(client, new LocalCoachingAi(), record).reply(input("קשה לי עם שינה"));
     expect(out).toEqual({ text: "כדאי לקרוא את שינה טובה בערב.", sourceIds: ["c1"] });
     const body = create.mock.calls[0][0];
-    expect(body).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+    expect(body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 1024, thinking: { type: "disabled" }, output_config: { effort: "low", format: { type: "json_schema" } } });
     expect(body).not.toHaveProperty("temperature");
-    expect(body).not.toHaveProperty("thinking");
     expect(body.messages[0].content).toContain('<source id="c1"');
     expect(body.messages[0].content).not.toContain('id="c2"');
-    expect(create.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
+    expect(create.mock.calls[0][1]).toMatchObject({ timeout: 6000, maxRetries: 0 });
     expect(record).toHaveBeenCalledWith((2000 * 0.1 + 200 * 0.5) / 1_000_000);
   });
 
@@ -63,7 +62,7 @@ describe("HaikuCoachingAi", () => {
   });
 
   it("rejects a cut-off, empty, oversized or non-JSON reply", async () => {
-    for (const res of [reply('{"text":"x"}', { stop_reason: "max_tokens" }), reply('{"text":"  ","sourceIds":[]}'), reply(`{"text":"${"א".repeat(1300)}","sourceIds":[]}`), reply("sorry"), reply('{"text":"a",}')]) {
+    for (const res of [reply('{"text":"x"}', { stop_reason: "max_tokens" }), reply('{"text":"  ","sourceIds":[]}'), reply(`{"text":"${"א".repeat(1300)}","sourceIds":[]}`), reply("sorry"), reply('{"text":"a",}'), reply('{"text":"בסדר","sourceIds":"c1"}'), reply('{"text":"בסדר","sourceIds":[],"risk":"true"}')]) {
       await expect(new HaikuCoachingAi(clientOf(res).client).reply(input("שינה"))).rejects.toThrow();
     }
   });
