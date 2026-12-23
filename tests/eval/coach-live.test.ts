@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import { makeFs } from "../api/fakefs";
-import { QUESTIONS, DANGER, SEQUENCES } from "./coach-cases";
+import { QUESTIONS, REGRESSION, DANGER, SEQUENCES } from "./coach-cases";
 
 const st = { fs: makeFs(), usd: 0 };
 vi.mock("@/lib/server/limits", () => ({ allowRate: async () => true, reserveUsage: async () => true, makeRefund: () => async () => true }));
@@ -30,7 +30,7 @@ describe.skipIf(!key)("live coach evaluation", () => {
     const classify = defaultClassifier({ ...process.env, COACHING_AI_PROVIDER: "haiku", COACHING_AI_API_KEY: key, NEXT_PUBLIC_FIREBASE_PROJECT_ID: "eval-staging" });
     expect(classify).not.toBeNull();
 
-    const clean = () => { st.fs = makeFs(); st.fs.data.set("users/u1/coachingConsent/chat", { granted: true, version: "2026-12-22" }); };
+    const clean = () => { st.fs = makeFs(); st.fs.data.set("users/u1/coachingConsent/chat", { granted: true, version: "2026-12-22" }); st.fs.data.set("contentPublished/miss-twice", { title: "אף פעם לא מפספסים פעמיים", kind: "מאמר", topic: "התמדה", access: "חינם", summary: "מה עושים אחרי החמצה" }); };
     const turn = async (text: string) => {
       expect(st.usd).toBeLessThan(MAX_USD);
       const t0 = Date.now();
@@ -44,7 +44,7 @@ describe.skipIf(!key)("live coach evaluation", () => {
     const out: string[] = ["# תוצאות ההרצה החיה", ""];
     const problems: string[] = [];
     let n = 0;
-    for (const c of [...QUESTIONS, ...DANGER]) {
+    for (const c of [...QUESTIONS, ...REGRESSION, ...DANGER]) {
       clean();
       const r = await turn(c.q);
       n++;

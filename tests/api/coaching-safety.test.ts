@@ -229,7 +229,7 @@ describe("success reports", () => {
   });
   it("asks the model to coach: specific, not formulaic, neutral, with the method and the safety rules untouched", async () => {
     const { COACHING_SYSTEM_PROMPT: p, SAFETY_RULES } = await import("@/lib/server/ai/coachingPrompt");
-    for (const s of ["מאמן אישי", "הרצפה היציבה", "לא מפספסים פעמיים", "ספציפי לפעולה", "לא חוזרים על ביטויים קבועים", "ביצוע אחד אינו הרגל מבוסס", "בסתמי"]) expect(p).toContain(s);
+    for (const s of ["מאמן אישי", "הרצפה היציבה", "לא מפספסים פעמיים", "ספציפי לפעולה", "לא חוזרים על ביטויים קבועים", "ביצוע אחד אינו הרגל מבוסס", "ניסוח סתמי"]) expect(p).toContain(s);
     expect(SAFETY_RULES).toContain("אין לתת יעדי קלוריות");
   });
   it("hands the model the earlier replies, so it can vary its openings", async () => {

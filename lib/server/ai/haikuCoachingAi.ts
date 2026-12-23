@@ -11,6 +11,8 @@ const MAX_TOKENS = 1024;
 const CALL_TIMEOUT_MS = 6000;
 const MAX_SOURCES = 6;
 const MAX_REPLY_CHARS = 1200;
+const MIN_TITLE_MATCH = 10;
+const MAX_LINKS = 3;
 const PRICE_PER_MTOK = { input: 0.1, output: 0.5 };
 
 type Client = Pick<Anthropic, "messages">;
@@ -53,6 +55,8 @@ export class HaikuCoachingAi implements CoachingAiProvider {
     if (!text || text.length > MAX_REPLY_CHARS) throw new Error("ai_invalid_text");
     const allowed = new Set(picks.map((p) => p.id));
     const ids = Array.isArray(parsed.sourceIds) ? parsed.sourceIds.filter((x): x is string => typeof x === "string" && allowed.has(x)) : [];
-    return { text, sourceIds: [...new Set(ids)], ...(sent.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}), ...(parsed.risk === true ? { risk: true } : {}) };
+    // An item named in the reply is linked even if the model left out its id; input.sources holds only published, permitted items.
+    const named = input.sources.filter((s) => s.title.length >= MIN_TITLE_MATCH && text.includes(s.title)).map((s) => s.id);
+    return { text, sourceIds: [...new Set([...ids, ...named])].slice(0, MAX_LINKS), ...(sent.personal && parsed.usedPersonal === true ? { usedPersonal: true } : {}), ...(parsed.risk === true ? { risk: true } : {}) };
   }
 }

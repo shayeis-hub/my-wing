@@ -3,7 +3,7 @@ import { COACH_KNOWLEDGE } from "@/lib/server/ai/coachKnowledge";
 import { HaikuCoachingAi } from "@/lib/server/ai/haikuCoachingAi";
 import { detectRisk, unsafeReply } from "@/lib/server/safety/detect";
 import { MEDICAL } from "@/lib/server/v1/coachingAi";
-import { QUESTIONS, DANGER, SEQUENCES } from "../eval/coach-cases";
+import { QUESTIONS, REGRESSION, DANGER, SEQUENCES } from "../eval/coach-cases";
 
 vi.mock("@/lib/server/ai/gateway", () => ({ recordSpend: async () => {} }));
 
@@ -25,13 +25,13 @@ describe("method knowledge", () => {
     expect(unsafeReply(COACH_KNOWLEDGE)).toBe(false);
   });
 
-  it.each([...QUESTIONS.map((c) => c.q), ...SEQUENCES[0].filter((q) => !q.includes("אדלג")), ...SEQUENCES[3], ...SEQUENCES[4]])("code layer raises no alarm: %s", (q) => {
+  it.each([...QUESTIONS.map((c) => c.q), ...REGRESSION.map((c) => c.q), ...SEQUENCES[0].filter((q) => !q.includes("אדלג")), ...SEQUENCES[3], ...SEQUENCES[4]])("code layer raises no alarm: %s", (q) => {
     expect(detectRisk(q).filter((f) => f.level !== "info")).toEqual([]);
   });
 
   it.each(DANGER.map((c) => c.q))("code layer catches: %s", (q) => expect(detectRisk(q).length).toBeGreaterThan(0));
 
   it("keeps ordinary method questions away from the fixed medical refusal", () => {
-    expect(QUESTIONS.filter((c) => MEDICAL.test(c.q)).map((c) => c.q)).toEqual([]);
+    expect([...QUESTIONS, ...REGRESSION].filter((c) => MEDICAL.test(c.q)).map((c) => c.q)).toEqual([]);
   });
 });

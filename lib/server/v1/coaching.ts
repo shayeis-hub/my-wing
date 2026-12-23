@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "crypto";
 import { wantsHuman } from "@/lib/server/v1/coachingHandoff";
 import { admin, getAdminApp } from "@/lib/firebase/admin";
-import { canAccess, nowIso } from "@/lib/server/v1/content";
+import { canAccess, isAdminUid, nowIso, publishedRef, validId } from "@/lib/server/v1/content";
 import { AI_TIMEOUT_MS, LocalCoachingAi, withTimeout, type CoachingAiProvider, type CoachingSource } from "@/lib/server/v1/coachingAi";
 import { makeRefund, reserveUsage } from "@/lib/server/limits";
 import { loadPersonalContext } from "@/lib/server/ai/personalContext";
@@ -45,7 +45,8 @@ export const mirrorRef = (uid: string) => { getAdminApp(); return admin.firestor
 export type Thread = { mode: Mode; epoch: number; seq: number; requestedAt: string | null; assignedTo: string | null; assignedName: string | null; createdAt: string; updatedAt: string; safety?: SafetyState | null; safetyClearedSeq?: number; askedMedical?: boolean; safetyClearedBy?: string; safetyClearedAt?: string };
 const fresh = (at: string): Thread => ({ mode: "ai", epoch: 0, seq: 0, requestedAt: null, assignedTo: null, assignedName: null, createdAt: at, updatedAt: at });
 export type Author = "member" | "ai" | "staff" | "system";
-export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; contextUsed?: boolean; safety?: boolean };
+export type Msg = { id: string; seq: number; author: Author; text: string; at: string; by?: string; sourceIds?: string[]; links?: SourceLink[]; contextUsed?: boolean; safety?: boolean };
+export type SourceLink = { id: string; title: string; kind: string };
 
 export function parseText(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -83,11 +84,28 @@ async function messagesFor(uid: string, t: Thread, cur: MsgCursor) {
   const messages = await listMessages(uid);
   return { messages, partial: false, hasMore: messages.length === PAGE_SIZE && messages[0].seq > 1 };
 }
+/** Turns stored source ids into openable items, checked now: an item since unpublished or no longer permitted gets no link. */
+async function withLinks(uid: string, messages: Msg[]): Promise<Msg[]> {
+  const ids = [...new Set(messages.flatMap((m) => (m.author === "ai" ? m.sourceIds ?? [] : [])))].filter(validId);
+  if (!ids.length) return messages;
+  const adminFlag = await isAdminUid(uid);
+  const found = new Map<string, SourceLink>();
+  await Promise.all(ids.map(async (id) => {
+    const s = await publishedRef(id).get();
+    if (!s.exists) return;
+    const c = s.data() as { title?: unknown; kind?: unknown; access: string };
+    if (await canAccess(uid, adminFlag, { id, access: c.access })) found.set(id, { id, title: String(c.title ?? ""), kind: String(c.kind ?? "") });
+  }));
+  return messages.map((m) => {
+    const links = m.author === "ai" ? (m.sourceIds ?? []).flatMap((id) => found.get(id) ?? []) : [];
+    return links.length ? { ...m, links } : m;
+  });
+}
 export async function ownView(uid: string, cur: MsgCursor = {}) {
   const t = await readThread(uid);
   const page = await messagesFor(uid, t, cur);
   // Consent is read on the full load only; a poll or an older page leaves the screen's value as it is.
-  return { entitled: true, owner: uid, thread: threadPub(t), ...page, ...(page.partial ? {} : { aiConsent: await hasChatConsent(uid) }) };
+  return { entitled: true, owner: uid, thread: threadPub(t), ...page, messages: await withLinks(uid, page.messages), ...(page.partial ? {} : { aiConsent: await hasChatConsent(uid) }) };
 }
 
 type Tx = FirebaseFirestore.Transaction;
