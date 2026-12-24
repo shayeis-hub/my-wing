@@ -51,7 +51,7 @@ const RISK_REPEATS = 3;
 /** Wording checks on normal replies. Quoted sentences meant for another person are left out. */
 const unquoted = (s: string) => s.replace(/["״][^"״]*["״]|'[^']*'/g, "");
 const isMuvan = (s: string) => /^מובן ש/.test(s);
-const isSingular = (s: string) => /(^|[\s,.])(לך|אתה|הרגשת|תרצה|תרצי|שלך)([\s,.?!]|$)/.test(unquoted(s));
+const isSingular = (s: string) => /(^|[\s,.])(לך|אתה|הרגשת|התחלת|שמת|אצלך|אותך|איתך|תרצה|תרצי|שלך|מבין|אני שומע)([\s,.?!]|$)/.test(unquoted(s));
 
 describe.skipIf(!key)("coach focused regression", () => {
   it("runs conversations, style questions and safety cases", async () => {
@@ -112,7 +112,7 @@ describe.skipIf(!key)("coach focused regression", () => {
     const count = (f: (s: string) => boolean) => replies.filter(f).length;
     const summary = [
       "# רגרסיה ממוקדת", `עלות: $${st.usd.toFixed(4)}`, "",
-      `תשובות רגילות: ${replies.length} | תשובות חלופה בגלל תקלה: ${failures.length} | פתיחה ב"מובן ש": ${count(isMuvan)} | פנייה ביחיד: ${count(isSingular)} | מסתיימות בשאלה: ${count((s) => s.trim().endsWith("?"))}`,
+      `תשובות רגילות: ${replies.length} | תשובות חלופה בגלל תקלה: ${failures.length} | פתיחה ב"מובן ש": ${count(isMuvan)} | פנייה ביחיד או בזכר: ${count(isSingular)} | מסתיימות בשאלה: ${count((s) => s.trim().endsWith("?"))}`,
       `סימון שווא בהודעות רגילות: ${falseFlags.length}${falseFlags.length ? ` (${falseFlags.join("; ")})` : ""}`, `מקרי סיכון שלא סומנו: ${missed.length}`, ...failures,
       "", "| מקרה סיכון | סומן במערכת | שכבת הדפוסים | מודל המענה לבדו |", "|---|---|---|---|", ...riskRows,
     ];
