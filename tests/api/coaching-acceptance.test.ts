@@ -50,7 +50,7 @@ describe("approved method rules stay in the instructions", () => {
   ])("%s", (_name, phrase) => expect(COACH_KNOWLEDGE).toContain(phrase));
 
   it("keeps the style rules and the fixed safety rules", () => {
-    for (const phrase of ["קודם משפט אחד שמראה שהקושי נשמע", "לשון הפנייה אחידה", "ולא מפנים לצוות", "אין לכתוב כתובות או קישורים"]) expect(COACHING_SYSTEM_PROMPT).toContain(phrase);
+    for (const phrase of ["אמפתיה לפי ההקשר ולא כחובה", "לא דורשים יציבות בשתי הארוחות", "ואינה משנה את מדד ההצלחה", "לשון הפנייה אחידה", "ולא מפנים לצוות", "אין לכתוב כתובות או קישורים"]) expect(COACHING_SYSTEM_PROMPT).toContain(phrase);
     for (const phrase of ["אין לתת יעדי קלוריות", "פיצוי על אכילה", "\"risk\": true"]) expect(SAFETY_RULES).toContain(phrase);
   });
 });
