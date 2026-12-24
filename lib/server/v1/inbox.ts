@@ -30,10 +30,13 @@ const view = (id: string, d: any): InboxItem => ({
   ...(d.sessionTitle ? { sessionTitle: d.sessionTitle } : {}), createdAt: d.createdAt, read: !!d.readAt,
 });
 
-export async function listInbox(uid: string) {
-  const s = await inboxCol(uid).orderBy("createdAt", "desc").limit(INBOX_LIMIT).get();
+/** With `since` only newer notifications are read, and the screen merges them into what it already has. */
+export async function listInbox(uid: string, since?: string) {
+  const cursor = new Date(Date.now() - 60_000).toISOString();
+  const col = inboxCol(uid);
+  const s = await (since ? col.where("createdAt", ">=", since) : col).orderBy("createdAt", "desc").limit(INBOX_LIMIT).get();
   const items = s.docs.map((d) => view(d.id, d.data()));
-  return { items, unread: items.filter((i) => !i.read).length };
+  return { owner: uid, items, partial: !!since, cursor, unread: items.filter((i) => !i.read).length };
 }
 
 /** Marks the caller's OWN notifications read (ids that are not theirs simply do not exist under their path). Idempotent. */

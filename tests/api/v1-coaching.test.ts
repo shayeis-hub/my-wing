@@ -53,6 +53,7 @@ beforeEach(async () => {
   st.fs = makeFs(); st.used = 0; st.quota = 30; st.rate = true; st.provider = null; st.calls = []; ctxSt.reply = null; ctxSt.calls = [];
   for (const [u, role] of [["admin1", "admin"], ["admin2", "admin"], ["alice", undefined], ["bob", undefined], ["cara", undefined]] as const) st.fs.data.set(`users/${u}`, role ? { role, displayName: u } : { displayName: u });
   await member("alice"); await member("bob");
+  for (const u of ["alice", "bob"]) st.fs.data.set(`users/${u}/coachingConsent/chat`, { granted: true, version: "2026-12-22" });
   content("c-sleep", { title: "שינה טובה בערב", topic: "שינה", summary: "שגרת ערב שקטה לשינה טובה" });
   content("c-paid", { title: "קורס שינה מתקדם", topic: "שינה", summary: "שינה מתקדמת", access: "רכישה נפרדת" });
   as("alice");
@@ -137,7 +138,7 @@ describe("conversation and history", () => {
     expect(a.j.messages[1].author).toBe("ai");
     expect(a.j.messages[1].sourceIds).toEqual([]);
     expect(a.j.messages[1].text).toContain("אין לי תוכן מתאים");
-    const m = await say("alice", "יש לי כאב בחזה ואני לוקחת תרופה");
+    const m = await say("alice", "יש לי מחלה");
     expect(m.j.messages[3].text).toContain("רופא");
     expect(m.j.messages[3].sourceIds).toEqual([]);
   });
@@ -276,7 +277,7 @@ describe("staff takeover and return to AI", () => {
     const v = await getMe("alice");
     const all = texts(v.j).join("|");
     expect(all).toContain("staff:נפגש בשבוע הבא");
-    expect(all).toContain("השיחה חזרה לעוזר התוכן");
+    expect(all).toContain("השיחה חזרה למלווה האישי");
     expect(v.j.messages.at(-1).author).toBe("ai");
     expect((await staff("admin1", "alice", "אחרי שחרור")).r.status).toBe(409);
   });
@@ -391,11 +392,11 @@ describe("approved interface copy", () => {
     const all = ["lib/server/v1/coaching.ts", "lib/server/v1/coachingAi.ts"].map((f) => readFileSync(f, "utf8")).join("\n");
     for (const t of ["העוזר החכם", "מענה אנושי", "השתלט", "מצאתי", "הצטרף/ה", "ואני לא רוצה"]) expect(all, t).not.toContain(t);
     for (const t of [
-      "הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן.", "הבקשה בוטלה. חזרה לעוזר התוכן.", "השיחה חזרה לעוזר התוכן.", "השיחה הועברה לטיפול הצוות.",
-      "הגעת למגבלת ההודעות היומית של עוזר התוכן. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.", "עוזר התוכן לא זמין כרגע. אפשר לנסות שוב, או לבקש מענה מהצוות.",
+      "הבקשה למענה מהצוות נרשמה. מישהו מהצוות יענה כאן.", "הבקשה בוטלה. חזרה למלווה האישי.", "השיחה חזרה למלווה האישי.", "השיחה הועברה לטיפול הצוות.",
+      "הגעת למגבלת ההודעות היומית של המלווה האישי. אפשר לבקש מענה מהצוות, או לנסות שוב מחר.", 
       "זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.",
       "במועדון יש תוכן שעשוי לעזור בנושא:", "אפשר לבקש מענה מהצוות בכל רגע."]) expect(all, t).toContain(t);
-    const r = await say("alice", "יש לי כאב בחזה");
+    const r = await say("alice", "יש לי מחלה");
     expect(r.j.messages[1].text).toBe("זו שאלה שכדאי להפנות לגורם מקצועי, ולכן לא אנחש. אפשר לבקש מענה מהצוות. בנושא רפואי כדאי להתייעץ גם עם רופא או רופאה.");
     await take("admin1", "alice");
     expect(texts((await getMe("alice")).j).join("|")).toContain("system:השיחה הועברה לטיפול דנה מהצוות.");

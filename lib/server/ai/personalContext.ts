@@ -69,13 +69,13 @@ const TREND_HE: Record<string, string> = { up: "עולה", down: "יורדת", f
 /** Compact Hebrew lines for the prompt. Only numbers and the fixed labels above. */
 export function describePersonalContext(c: PersonalContext): string {
   const lines = [`טווח: ${c.from} עד ${c.to} (${c.windowDays} ימים), ימים שבהם יש תיעוד: ${c.loggedDays}`];
-  if (c.meals) lines.push(`ארוחות: תועדו ${c.meals.count} ארוחות ב-${c.meals.loggedDays} ימים, ממוצע ליום מתועד כ-${c.meals.avgCaloriesPerLoggedDay} קלוריות ו-${c.meals.avgProteinPerLoggedDay} גרם חלבון`);
+  if (c.meals) lines.push(`ארוחות: תועדו ${c.meals.count} ארוחות ב-${c.meals.loggedDays} ימים, ממוצע ליום מתועד כ-${c.meals.avgProteinPerLoggedDay} גרם חלבון`);
   if (c.mood) lines.push(`מצב רוח (1 עד 5): ממוצע ${c.mood.average} מתוך ${c.mood.entries} דיווחים${c.mood.trend ? `, מגמה ${TREND_HE[c.mood.trend]}` : ""}`);
   if (c.steps) lines.push(`צעדים: ממוצע כ-${c.steps.averagePerLoggedDay} ליום מתועד${c.steps.trend ? `, מגמה ${TREND_HE[c.steps.trend]}` : ""}`);
   if (c.workouts) {
     const types = c.workouts.byType.map((t) => `${t.type} ${t.count}`).join(", ");
     const i = c.workouts.byIntensity;
-    lines.push(`אימונים: ${c.workouts.count} אימונים, ${c.workouts.totalMinutes} דקות, כ-${c.workouts.perWeek} בשבוע${types ? `, לפי סוג: ${types}` : ""}, עצימות קלה ${i.light} בינונית ${i.moderate} גבוהה ${i.intense}${c.workouts.caloriesBurned !== null ? `, קלוריות שנשרפו כ-${c.workouts.caloriesBurned}` : ""}`);
+    lines.push(`אימונים: ${c.workouts.count} אימונים, ${c.workouts.totalMinutes} דקות, כ-${c.workouts.perWeek} בשבוע${types ? `, לפי סוג: ${types}` : ""}, עצימות קלה ${i.light} בינונית ${i.moderate} גבוהה ${i.intense}`);
   }
   return lines.join("\n");
 }

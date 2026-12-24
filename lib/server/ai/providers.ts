@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { logReplyFailure } from "@/lib/server/ai/replyFailure";
 import { HaikuCoachingAi } from "@/lib/server/ai/haikuCoachingAi";
+import { T } from "@/lib/server/safety/texts";
 import { getCoachingAi, LocalCoachingAi, type CoachingAiInput, type CoachingAiOutput, type CoachingAiProvider } from "@/lib/server/v1/coachingAi";
 
 type Env = Record<string, string | undefined>;
@@ -13,10 +15,14 @@ export class FallbackCoachingAi implements CoachingAiProvider {
   }
 
   async reply(input: CoachingAiInput): Promise<CoachingAiOutput> {
+    const startedAt = Date.now();
     try {
       return await this.primary.reply(input);
-    } catch {
-      return this.fallback.reply(input);
+    } catch (e) {
+      const diag = logReplyFailure(e, "model", Date.now() - startedAt);
+      // A technical failure: published content if it matches, otherwise say the assistant is unavailable (never "no content").
+      const out = await this.fallback.reply(input);
+      return out.sourceIds.length ? { ...out, diag } : { text: T.unavailable, sourceIds: [], diag };
     }
   }
 }

@@ -19,18 +19,17 @@ const clientOf = (res: unknown) => { const create = vi.fn().mockResolvedValue(re
 const input = (text: string) => ({ text, history: [{ role: "member" as const, text: "שלום" }], sources });
 
 describe("HaikuCoachingAi", () => {
-  it("asks Haiku 5.5 with low effort and no sampling or thinking overrides, and returns the validated reply", async () => {
+  it("asks Haiku 5.5 with thinking off, a fixed reply schema and no sampling overrides, and returns the validated reply", async () => {
     const { create, client } = clientOf(reply('{"text":"כדאי לקרוא את שינה טובה בערב.","sourceIds":["c1","zzz","c1"]}'));
     const record = vi.fn().mockResolvedValue(undefined);
     const out = await new HaikuCoachingAi(client, new LocalCoachingAi(), record).reply(input("קשה לי עם שינה"));
     expect(out).toEqual({ text: "כדאי לקרוא את שינה טובה בערב.", sourceIds: ["c1"] });
     const body = create.mock.calls[0][0];
-    expect(body).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+    expect(body).toMatchObject({ model: "claude-haiku-5-5", max_tokens: 1024, thinking: { type: "disabled" }, output_config: { effort: "low", format: { type: "json_schema" } } });
     expect(body).not.toHaveProperty("temperature");
-    expect(body).not.toHaveProperty("thinking");
     expect(body.messages[0].content).toContain('<source id="c1"');
     expect(body.messages[0].content).not.toContain('id="c2"');
-    expect(create.mock.calls[0][1]).toMatchObject({ maxRetries: 0 });
+    expect(create.mock.calls[0][1]).toMatchObject({ timeout: 6000, maxRetries: 0 });
     expect(record).toHaveBeenCalledWith((2000 * 0.1 + 200 * 0.5) / 1_000_000);
   });
 
@@ -46,7 +45,8 @@ describe("HaikuCoachingAi", () => {
     const { create, client } = clientOf(reply('{"text":"בוקר טוב, אפשר לשאול על שינה, שתייה או שגרה.","sourceIds":["c1","zzz"]}'));
     const out = await new HaikuCoachingAi(client).reply(input("היי מה שלומכם"));
     expect(out.text).toContain("בוקר טוב");
-    expect(out.sourceIds).toEqual(["c1"]);
+    // Neither the greeting nor the reply is about c1, so no link is shown.
+    expect(out.sourceIds).toEqual([]);
     expect(create).toHaveBeenCalledTimes(1);
     const content = create.mock.calls[0][0].messages[0].content as string;
     expect(content).toContain('<source id="c1"');
@@ -62,8 +62,15 @@ describe("HaikuCoachingAi", () => {
     expect(out.sourceIds).toEqual([]);
   });
 
+  it("links only content that belongs to the current answer", async () => {
+    const ask = async (question: string, answer: string) => (await new HaikuCoachingAi(clientOf(reply(JSON.stringify({ text: answer, sourceIds: ["c1"] }))).client).reply({ text: question, history: [{ role: "member", text: "קשה לי עם שינה" }], sources })).sourceIds;
+    expect(await ask("שכחתי את הכוס", "פשוט חוזרים בארוחה הבאה.")).toEqual([]);
+    expect(await ask("ומה עם שינה?", "כדאי שגרה קבועה.")).toEqual(["c1"]);
+    expect(await ask("ומה עוד?", "אפשר לקרוא את שינה טובה בערב.")).toEqual(["c1"]);
+  });
+
   it("rejects a cut-off, empty, oversized or non-JSON reply", async () => {
-    for (const res of [reply('{"text":"x"}', { stop_reason: "max_tokens" }), reply('{"text":"  ","sourceIds":[]}'), reply(`{"text":"${"א".repeat(1300)}","sourceIds":[]}`), reply("sorry"), reply('{"text":"a",}')]) {
+    for (const res of [reply('{"text":"x"}', { stop_reason: "max_tokens" }), reply('{"text":"  ","sourceIds":[]}'), reply(`{"text":"${"א".repeat(1300)}","sourceIds":[]}`), reply("sorry"), reply('{"text":"a",}'), reply('{"text":"בסדר","sourceIds":"c1"}'), reply('{"text":"בסדר","sourceIds":[],"risk":"true"}')]) {
       await expect(new HaikuCoachingAi(clientOf(res).client).reply(input("שינה"))).rejects.toThrow();
     }
   });
@@ -77,7 +84,7 @@ describe("HaikuCoachingAi", () => {
 describe("prompt", () => {
   it("lets the model answer greetings and general habit questions warmly without presenting them as club content", () => {
     expect(COACHING_SYSTEM_PROMPT).toContain("בברכה או בשיחת חולין");
-    expect(COACHING_SYSTEM_PROMPT).toContain("ולא תוכן מהמועדון");
+    expect(COACHING_SYSTEM_PROMPT).toContain("ולא חלק מהשיטה");
     expect(COACHING_SYSTEM_PROMPT).not.toContain("עונים רק על סמך");
   });
 

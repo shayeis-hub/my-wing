@@ -4,8 +4,8 @@ import type { PersonalContext } from "@/lib/server/ai/personalContext";
 // adding one means implementing this interface (needs an API key, a decision on cost and a quota policy first).
 export type CoachingSource = { id: string; title: string; kind: string; topic: string; summary: string };
 export type CoachingTurn = { role: "member" | "assistant"; text: string };
-export type CoachingAiInput = { text: string; history: CoachingTurn[]; sources: CoachingSource[]; personal?: PersonalContext };
-export type CoachingAiOutput = { text: string; sourceIds: string[]; usedPersonal?: boolean };
+export type CoachingAiInput = { text: string; history: CoachingTurn[]; sources: CoachingSource[]; personal?: PersonalContext; referral?: boolean };
+export type CoachingAiOutput = { text: string; sourceIds: string[]; usedPersonal?: boolean; risk?: boolean; /** Why a fallback answered. Stored for staff only. */ diag?: string };
 export interface CoachingAiProvider { readonly name: string; reply(input: CoachingAiInput): Promise<CoachingAiOutput>; }
 
 const STOP = new Set(["את", "של", "על", "עם", "אני", "לי", "מה", "איך", "אם", "זה", "לא", "גם", "או", "כל", "יש", "אפשר", "רוצה", "קשה", "the", "and", "for", "how", "what"]);

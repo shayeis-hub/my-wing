@@ -1,6 +1,7 @@
 import { getAdminApp } from "@/lib/firebase/admin";
 import { allowRate } from "@/lib/server/limits";
-import { fail, json, preflight, withAuth } from "@/lib/server/v1/http";
+import { detectRisk } from "@/lib/server/safety/detect";
+import { fail, json, msgCursor, preflight, withAuth } from "@/lib/server/v1/http";
 import { canAccess, isAdminUid } from "@/lib/server/v1/content";
 import { ownView, parseText, sendMemberMessage, validClientId } from "@/lib/server/v1/coaching";
 
@@ -22,8 +23,8 @@ export async function POST(req: Request) {
     const text = parseText(body?.text);
     if (!text) return fail(req, 400, "invalid_text", "Message must be 1-1000 characters", requestId);
     if (body?.clientId !== undefined && !validClientId(body.clientId)) return fail(req, 400, "invalid_client_id", "Invalid clientId", requestId);
-    if (!(await allowRate(`v1coach:${uid}`, 30, 3600))) return fail(req, 429, "rate_limited", "Too many messages, try again later", requestId);
+    if (!(await allowRate(`v1coach:${uid}`, 30, 3600)) && !detectRisk(text).length) return fail(req, 429, "rate_limited", "Too many messages, try again later", requestId);
     const result = await sendMemberMessage(uid, adminFlag, text, body?.clientId ?? null);
-    return json(req, result.replay ? 200 : 201, { ...(await ownView(uid)), result, requestId }, requestId);
+    return json(req, result.replay ? 200 : 201, { ...(await ownView(uid, msgCursor(body?.after))), result, requestId }, requestId);
   });
 }

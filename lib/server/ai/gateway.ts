@@ -23,6 +23,13 @@ export function aiLimits(env: Env = process.env): { day: number; month: number; 
   };
 }
 
+/** Temporary QA allowance: AI_QUOTA_COACH_TEST="<uid>:<per day>" raises the daily limit for that one account. Ignored in Production. */
+export function dailyLimit(uid: string, env: Env = process.env): number {
+  const [testUid, value] = (env.AI_QUOTA_COACH_TEST ?? "").trim().split(":");
+  const raised = env.VERCEL_ENV !== "production" && testUid === uid ? parsed(value) : null;
+  return raised === null ? aiLimits(env).day : Math.floor(raised);
+}
+
 export const isKilled = (env: Env = process.env): boolean => ["1", "true"].includes((env.AI_KILL_SWITCH ?? "").trim().toLowerCase());
 
 export const monthKey = (at: Date = new Date()): string =>
