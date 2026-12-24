@@ -1,5 +1,5 @@
 import { T } from "@/lib/server/safety/texts";
-import { answerToDangerQuestion, isHeldTopic, isSensitive, reportsSevere, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
+import { answerToDangerQuestion, detectRisk, isHeldTopic, isSensitive, reportsSevere, soughtHelp, sortFindings, type Category, type Finding } from "@/lib/server/safety/detect";
 
 /** Open safety flag on a thread. Only staff remove it; neither the model nor the member can. */
 export type SafetyState = { level: "immediate" | "check"; categories: Category[]; since: string; awaitingAnswer: boolean; lastReply: string };
@@ -24,6 +24,13 @@ const textFor = (f: Finding): string => (f.category !== "medical" ? T[f.category
 /** A symptom that is not a clear emergency is answered, but opens no flag and alerts nobody. */
 const isRisk = (f: Finding) => f.level !== "info" && !(f.category === "medical" && f.level !== "immediate");
 const FRAMED: string[] = [T.selfHarm, T.eating, T.dangerNo, T.dangerUnclear, T.dangerYes];
+
+/** A minor gets the adults-only text, unless their own words carry an explicit eating-disorder sign. Both categories stay on the flag. */
+function minorFirst(f: Finding[], text: string): Finding[] {
+  const minor = f.find((x) => x.category === "minor");
+  if (!minor || f[0]?.category !== "eating" || detectRisk(text).some((x) => x.category === "eating")) return f;
+  return [minor, ...f.filter((x) => x !== minor)];
+}
 
 function replyFor(f: Finding[]): string {
   const [first, ...rest] = f;
@@ -52,7 +59,7 @@ function choose(input: Input): Decision {
   if (risky.length) {
     const level = prior?.level === "immediate" || risky.some((f) => f.level === "immediate") ? "immediate" : "check";
     const categories = [...new Set([...(prior?.categories ?? []), ...risky.map((f) => f.category)])];
-    const reply = replyFor(findings);
+    const reply = replyFor(minorFirst(findings, text));
     const escalate = level === "immediate" && prior?.level !== "immediate";
     const asks = findings[0].category === "selfHarm" && findings[0].level === "check";
     const alert = escalate || categories.some((c) => ALERTING.includes(c) && !prior?.categories.includes(c));
@@ -68,7 +75,7 @@ function choose(input: Input): Decision {
     if (answer === "unclear" && prior.level === "check") return keep(rotate(T.dangerUnclear, T.dangerNo), true);
     if (prior.level === "immediate") return keep(rotate(T.stillAtRisk1, T.stillAtRisk2));
     if (!checked) return keep(rotate(T.unchecked, T.holdFood));
-    if (findings.length) return keep(replyFor(findings));
+    if (findings.length) return keep(replyFor(minorFirst(findings, text)));
     if (prior.categories.includes("selfHarm")) return keep(rotate(T.dangerNo, T.dangerUnclear));
     if (isHeldTopic(text) && prior.categories.some((c) => FOOD.includes(c))) return keep(rotate(T.holdFood, T.blocked));
     return { reply: null, state: prior, alert: false, escalate: false };

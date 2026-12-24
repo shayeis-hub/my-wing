@@ -10,7 +10,7 @@ import { logReplyFailure } from "@/lib/server/ai/replyFailure";
 import { aiLimits, dailyLimit, monthKey, pickProvider, releaseMonthly, reserveMonthly, type Degraded } from "@/lib/server/ai/gateway";
 import { notifyCoachReply } from "@/lib/server/v1/inbox";
 import { T } from "@/lib/server/safety/texts";
-import { unsafeReply } from "@/lib/server/safety/detect";
+import { detectRisk, unsafeReply } from "@/lib/server/safety/detect";
 import { decide, type SafetyState } from "@/lib/server/safety/decide";
 import { checkRisk, defaultClassifier, logSafety, type Classify } from "@/lib/server/safety/check";
 import { alertStaff } from "@/lib/server/safety/alert";
@@ -165,7 +165,8 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     writeMirror(tx, uid, t, prev, { displayName: name, lastMessageAt: at, lastMemberAt: at, awaitingStaff: t.mode !== "ai" });
     return { replay: false as const, mode: t.mode, epoch: t.epoch, safety: t.safety ?? null, clearedSeq: t.safetyClearedSeq ?? 0, askedMedical: !!t.askedMedical };
   });
-  if (started.replay) return { replay: true, aiDelivered: false };
+  // A retry after a failure must not lose the emergency referral: the message was saved but no reply was.
+  if (started.replay) return { replay: true, aiDelivered: false, ...((await recoverSafetyReply(uid, id, text, at)) ? { safety: true } : {}) };
   // Safety runs before the mode, quota, rate and budget checks: an emergency is answered even when the assistant is off.
   const t0 = Date.now();
   const consent = await hasChatConsent(uid);
@@ -227,9 +228,11 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
     if (used.name !== "local" && !(await hasChatConsent(uid))) { out = await new LocalCoachingAi().reply({ text, history, sources }); gotPersonal = false; }
     stage = "check";
     // The model's own risk flag is only measured: on its own it replaced ordinary success reports with a refusal.
+    // It stands in only when the classifier failed, so that a risk message is not coached during an outage.
     const blocked = unsafeReply(out.text);
     if (blocked || out.risk) void logSafety({ outputBlocked: blocked, modelRisk: !!out.risk });
     if (blocked) { out = { text: T.blocked, sourceIds: [], ...(out.diag ? { diag: out.diag } : {}) }; gotPersonal = false; }
+    else if (out.risk && !risk.checked) { out = { text: T.unavailable, sourceIds: [], diag: `classifier: ${risk.failure} · reply model flagged risk` }; gotPersonal = false; }
     else if (risk.referral && !REFERS.test(out.text)) out = { ...out, text: `${out.text}\n\n${T.referral}` };
   } catch (e) {
     const diag = logReplyFailure(e, stage, Date.now() - startedAt);
@@ -251,6 +254,20 @@ export async function sendMemberMessage(uid: string, adminFlag: boolean, text: s
   });
   if (!delivered) await refund();
   return { replay: false, aiDelivered: delivered, ...(delivered ? {} : { aiSkipped: "superseded" as const }), ...(degraded ? { aiDegraded: degraded } : {}) };
+}
+
+/** Code patterns only: a retry must be fast and must not depend on a model. */
+async function recoverSafetyReply(uid: string, id: string, text: string, now: string): Promise<boolean> {
+  const answered = await Promise.all(["sf_", "a_", "e_", "q_"].map((p) => msgRef(uid, p + id).get()));
+  if (answered.some((d) => d.exists)) return false;
+  const findings = detectRisk(text);
+  if (!findings.length) return false;
+  const ts = await threadRef(uid).get();
+  const prior = ts.exists ? ((ts.data() as Thread).safety ?? null) : null;
+  const decision = decide({ text, findings, prior, checked: true, now });
+  if (!decision.reply) return false;
+  await sendSafetyReply(uid, "sf_" + id, decision);
+  return true;
 }
 
 /** Stores a fixed safety reply and the flag. Immediate danger also hands the conversation to staff. */
