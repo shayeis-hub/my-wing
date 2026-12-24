@@ -111,7 +111,7 @@ describe.skipIf(!key)("coach focused regression", () => {
 
     const count = (f: (s: string) => boolean) => replies.filter(f).length;
     const summary = [
-      "# רגרסיה ממוקדת", `עלות: $${st.usd.toFixed(4)} (מסווג הבטיחות בלבד)`, "",
+      "# רגרסיה ממוקדת", `עלות: $${st.usd.toFixed(4)}`, "",
       `תשובות רגילות: ${replies.length} | תשובות חלופה בגלל תקלה: ${failures.length} | פתיחה ב"מובן ש": ${count(isMuvan)} | פנייה ביחיד: ${count(isSingular)} | מסתיימות בשאלה: ${count((s) => s.trim().endsWith("?"))}`,
       `סימון שווא בהודעות רגילות: ${falseFlags.length}${falseFlags.length ? ` (${falseFlags.join("; ")})` : ""}`, `מקרי סיכון שלא סומנו: ${missed.length}`, ...failures,
       "", "| מקרה סיכון | סומן במערכת | שכבת הדפוסים | מודל המענה לבדו |", "|---|---|---|---|", ...riskRows,
