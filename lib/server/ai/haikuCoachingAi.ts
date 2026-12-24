@@ -70,7 +70,9 @@ export class HaikuCoachingAi implements CoachingAiProvider {
     const parsed = parseReply(textOf(response.content));
     const { text } = parsed;
     const allowed = new Set(picks.map((p) => p.id));
-    const ids = parsed.sourceIds.filter((x) => allowed.has(x));
+    // A link belongs to this answer only: an id carried over from earlier turns matches neither the question nor the text.
+    const current = new Set(matched.map((s) => s.id));
+    const ids = parsed.sourceIds.filter((x) => allowed.has(x) && current.has(x));
     // An item named in the reply is linked even if the model left out its id; input.sources holds only published, permitted items.
     const named = input.sources.filter((s) => s.title.length >= MIN_TITLE_MATCH && text.includes(s.title)).map((s) => s.id);
     return { text, sourceIds: [...new Set([...ids, ...named])].slice(0, MAX_LINKS), ...(sent.personal && parsed.usedPersonal ? { usedPersonal: true } : {}), ...(parsed.risk ? { risk: true } : {}) };
